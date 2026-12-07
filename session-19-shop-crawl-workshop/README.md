@@ -43,7 +43,6 @@ Analogy: restaurant food inspection—ingredients are checked at the receiving d
   <text x="265" y="89" text-anchor="middle" font-family="monospace" font-size="11" fill="#991B1B">Try 3 / Fail</text>
   <text x="171" y="132" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#475569">Doubling delay prevents hammering</text>
   <text x="171" y="148" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#475569">a recovering server.</text>
-
   <rect x="355" y="26" width="300" height="132" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="505" y="50" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#0F172A">Incremental Crawl Cache</text>
   <text x="375" y="82" font-family="monospace" font-size="11.5" fill="#0F172A">p-001  hash=a91c  → unchanged (SKIP)</text>

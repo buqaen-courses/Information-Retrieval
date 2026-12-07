@@ -51,10 +51,8 @@ Analogy: instead of comparing every photo in two giant albums, both people pick 
   <text x="162" y="112" text-anchor="middle" font-family="monospace" font-size="11" fill="#065F46">Band 2 [r=5 hashes] → Bucket #089</text>
   <rect x="40" y="128" width="245" height="24" rx="4" fill="#F1F5F9" stroke="#94A3B8"/>
   <text x="162" y="144" text-anchor="middle" font-family="monospace" font-size="11" fill="#475569">... (Any 1 band match = Candidate!)</text>
-
   <line x1="312" y1="98" x2="346" y2="98" stroke="#0F172A" stroke-width="2"/>
   <polygon points="346,93 356,98 346,103" fill="#0F172A"/>
-
   <rect x="362" y="24" width="295" height="146" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="509" y="48" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#0F172A">Connected Components Graph</text>
   <circle cx="425" cy="96" r="18" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>

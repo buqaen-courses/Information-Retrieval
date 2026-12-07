@@ -42,10 +42,8 @@ Analogy: clustering is sorting a box of mixed buttons by color without knowing t
   <polygon points="150,70 156,82 144,82" fill="#0284C7"/>
   <polygon points="180,145 186,157 174,157" fill="#D97706"/>
   <text x="170" y="176" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#64748B">Points wait to be assigned</text>
-
   <line x1="322" y1="115" x2="352" y2="115" stroke="#0F172A" stroke-width="2"/>
   <polygon points="352,110 362,115 352,120" fill="#0F172A"/>
-
   <text x="510" y="28" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#0F172A">Step 2: Assign &amp; Recenter</text>
   <rect x="365" y="42" width="290" height="145" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <circle cx="435" cy="95" r="38" fill="#E0F2FE" fill-opacity="0.55" stroke="#0284C7" stroke-dasharray="4 3"/>

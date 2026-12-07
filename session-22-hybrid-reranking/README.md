@@ -37,16 +37,13 @@ Analogy: hiring for a job—first screen 500 resumes in seconds using keyword + 
   <text x="36" y="76" font-family="monospace" font-size="11.5" fill="#0F172A">#1 p-003 (score 11.4)</text>
   <text x="36" y="102" font-family="monospace" font-size="11.5" fill="#0F172A">#2 p-008 (score 9.2)</text>
   <text x="36" y="128" font-family="monospace" font-size="11.5" fill="#64748B">#3 p-012 (score 4.1)</text>
-
   <rect x="225" y="22" width="185" height="140" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="317" y="46" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#065F46">Vector Ranking</text>
   <text x="241" y="76" font-family="monospace" font-size="11.5" fill="#0F172A">#1 p-044 (cos 0.84)</text>
   <text x="241" y="102" font-family="monospace" font-size="11.5" fill="#0F172A">#2 p-003 (cos 0.79)</text>
   <text x="241" y="128" font-family="monospace" font-size="11.5" fill="#64748B">#3 p-019 (cos 0.71)</text>
-
   <line x1="418" y1="92" x2="446" y2="92" stroke="#0F172A" stroke-width="2"/>
   <polygon points="446,87 456,92 446,97" fill="#0F172A"/>
-
   <rect x="462" y="22" width="198" height="140" rx="8" fill="#E0F2FE" stroke="#0284C7"/>
   <text x="561" y="46" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#0369A1">RRF (k = 60)</text>
   <text x="476" y="76" font-family="monospace" font-size="11" fill="#0F172A">p-003: 1/61 + 1/62 = .0325</text>

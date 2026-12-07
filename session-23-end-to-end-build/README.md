@@ -51,7 +51,6 @@ Analogy: assembling a car on the factory floor—you already forged the engine, 
   <text x="172" y="78" text-anchor="middle" font-family="monospace" font-size="11.5" fill="#7F1D1D">Run 1: auto-id → 128 docs</text>
   <text x="172" y="102" text-anchor="middle" font-family="monospace" font-size="11.5" fill="#7F1D1D">Run 2: auto-id → 256 docs!</text>
   <text x="172" y="132" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#991B1B">Duplicates pollute top-10 results</text>
-
   <rect x="355" y="24" width="305" height="132" rx="8" fill="#ECFDF5" stroke="#059669"/>
   <text x="507" y="48" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#065F46">Idempotent (Safe)</text>
   <text x="507" y="78" text-anchor="middle" font-family="monospace" font-size="11.5" fill="#064E3B">Run 1: _id=p-001 → 128 docs</text>

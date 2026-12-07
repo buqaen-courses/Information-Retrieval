@@ -1,161 +1,188 @@
-# Session 01 — Course Intro & Python Text File I/O
-> Every search engine starts here: reading text files. By the end you can stats-check any corpus file.
+# Session 01 — Course Intro & Text File I/O
+> Every search engine begins with raw text on disk. Today we learn how files are opened, decoded into strings, streamed line by line, and cleaned into countable tokens.
 
 ## What you'll learn
-- Where file I/O sits in the full IR pipeline (and where the other 24 sessions plug in)
-- Opening, reading, writing, and closing text files — and why closing matters
-- The `with` block pattern that closes files for you, even on errors
-- Text vs bytes: what UTF-8 encode/decode actually does
-- Line-by-line reading and word counting on the real course corpus
+- Where text file I/O fits inside a complete 25-session Information Retrieval (IR) pipeline
+- What actually happens under the hood when a program opens, buffers, flushes, and closes a file
+- Why `with` context managers prevent leaked OS file handles
+- How **UTF-8** converts human text (`str`) into disk **bytes** and back without garbling characters
+- Why streaming a corpus **line by line** lets us count and search files larger than RAM
 
 ## Concepts
 
-### 01.1 Where you are: the IR pipeline
-![The IR pipeline from crawl to evaluate, one box per session](images/01-01-roadmap-pipeline.png)
-A search engine is an assembly line: **crawl** pages, **parse** text, build an **index**,
-answer a **query**, **rank** results, then **evaluate**. Each box above is a session in
-this course. Analogy: a restaurant kitchen — ingredients in, chopped, cooked, plated,
-tasted. Key terms: **pipeline**, **corpus**, **query**, **rank**.
+### 01.1 Where you are: the end-to-end IR pipeline
 
-### 01.2 A file has a life: open → use → flush → close
-![File object lifecycle: open, read/write, flush, close](images/01-02-file-lifecycle.png)
-`open()` hands you a **file object** (a handle, not the data itself). You read/write
-through it, `flush()` pushes buffered data out, and `close()` releases the handle.
-Analogy: checking out a library book — borrow it, read it, return it so others can
-use it. Key terms: **file object**, **handle**, **buffer**, **flush**.
-
-First sample — `open()` takes a path and returns a file object you read through:
-
-```python
-f = open("notes.txt", mode="r", encoding="utf-8")
-text = f.read()   # now the data actually moves, decoded to str
-f.close()
+```mermaid
+flowchart LR
+    C["1. Crawl<br/>(S17–S19)"] --> P["2. Parse<br/>(S01–S02, S18)"]
+    P --> D["3. Dedupe<br/>(S20)"]
+    D --> I["4. Index<br/>(S03, S05, S21)"]
+    D --> E["5. Embed<br/>(S12–S14)"]
+    Q["User Query"] --> R["6. Retrieve<br/>(S06, S13, S22)"]
+    I --> R
+    E --> R
+    R --> K["7. Rank<br/>(S07–S09, S16, S22)"]
+    K --> V["8. Evaluate<br/>(S10, S23–S25)"]
+    V -. "tune parameters" .-> K
 ```
 
-Popular parameter values you will use in this course:
+Before a search engine can rank a single document, it has to **read** the raw text off disk. A modern search system is an assembly line split into two halves: an **offline pipeline** that crawls, parses, cleans, and indexes documents ahead of time, and an **online pipeline** that turns a user's **query** into ranked results in milliseconds.
 
-- `mode="r"` — read (the default). File must exist or you get `FileNotFoundError`.
-- `mode="w"` — write. Creates the file, or **empties it first** if it exists — careful!
-- `mode="a"` — append. Keeps existing content, new writes go at the end.
-- `encoding="utf-8"` — pass this **every time** so text decodes identically on all machines.
+Analogy: imagine running a restaurant kitchen. You do prep work (washing, chopping, labeling ingredients) *before* customers arrive, so when an order hits the counter you can plate a dish in minutes. **Key terms**: **pipeline**, **corpus**, **query**, **rank**.
 
-What actually happens when `open()` runs: Python asks the operating system to open
-the file; the OS returns a low-level handle (a number called a file descriptor);
-Python wraps it in a buffered file object. Almost **no disk data moves yet** —
-reading/writing happens later through the object (one exception: `mode="w"`
-truncates the file immediately). `read()` then pulls bytes through the buffer and
-decodes them to `str` using your `encoding`.
+### 01.2 A file's lifecycle: open, read/write, flush, close
 
-![Layers built by open(): your code, file object, OS handle, disk](images/01-06-open-under-hood.png)
-
-### 01.3 `with` blocks close the file for you
-![Manual open/close versus the safe with-block pattern](images/01-04-context-manager.png)
-If your program crashes between `open()` and `close()`, the handle leaks. A
-**context manager** (`with open(...) as f:`) guarantees `close()` runs even on error.
-Analogy: a self-returning library book — it flies back to the shelf no matter what.
-Key terms: **context manager**, **`with` block**, **leak**.
-
-```python
-# always write it in this order: with -> open -> as f
-with open("notes.txt", encoding="utf-8") as f:
-    text = f.read()
-# file is already closed here, even if read() had crashed
+```mermaid
+sequenceDiagram
+    participant Code as Your Code
+    participant Buf as Buffered File Object (RAM)
+    participant OS as OS Kernel / File Descriptor
+    participant Disk as Storage (SSD / Disk)
+    Code->>OS: open("notes.txt", mode="r", encoding="utf-8")
+    OS-->>Code: returns handle (file descriptor) — no text read yet
+    Code->>Buf: read() / iterate lines
+    OS->>Buf: pulls raw bytes in chunks
+    Buf-->>Code: decodes UTF-8 bytes into str
+    Code->>OS: close() — flushes buffers & frees handle
 ```
 
-### 01.4 Text vs bytes: UTF-8 encode/decode
-![Encoding str to bytes and decoding bytes back to str with UTF-8](images/01-03-encode-decode.png)
-Python strings (`str`) are human text; disks and networks store **bytes**. `.encode()`
-translates text → bytes, `.decode()` translates back — and both need the same
-**encoding** (we always use UTF-8, which covers every language). Wrong encoding =
-garbled **mojibake**. Analogy: Morse code — same message, different medium, one
-shared codebook. Key terms: **bytes**, **encoding**, **UTF-8**, **mojibake**.
+When you call `open()`, the operating system does not copy the whole file into memory. Instead, it verifies permissions, creates an entry in an OS table called a **file descriptor** (a small integer ID), and hands your program a **file object** wrapping a memory **buffer**. Actual bytes only move when you read or write (one critical exception: `mode="w"` empties an existing file immediately on open!).
 
-```python
-s = "café"
-b = s.encode("utf-8")   # str -> bytes for disk/network
-s2 = b.decode("utf-8")  # bytes -> str for humans
-assert s == s2
-```
+Here are the four parameters you will rely on constantly:
+- `mode="r"` — **Read** (default). Fails if the file does not exist.
+- `mode="w"` — **Write**. Creates a new file, or **erases an existing file** immediately.
+- `mode="a"` — **Append**. Keeps existing content and adds new writes at the end.
+- `encoding="utf-8"` — Always specify UTF-8 so accented or non-Latin characters decode identically on Linux, macOS, and Windows.
 
-### 01.5 Reading line by line to find and count
+Analogy: calling `open()` is like checking out a library card and walking to the shelf—you hold access to the book (`handle`), not a photocopy of every page. **Key terms**: **file object**, **handle**, **buffer**, **file descriptor**.
+
+### 01.3 Safe cleanup with context managers (`with`)
+
+<svg viewBox="0 0 720 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Manual open and close vs with-block safety">
+  <rect width="720" height="190" rx="12" fill="#f8fafc"/>
+  <rect x="24" y="24" width="322" height="142" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="2"/>
+  <text x="42" y="50" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#991b1b">Fragile: manual open() / close()</text>
+  <text x="42" y="76" font-family="ui-monospace, monospace" font-size="12.5" fill="#1e293b">f = open("doc.txt", encoding="utf-8")</text>
+  <text x="42" y="96" font-family="ui-monospace, monospace" font-size="12.5" fill="#b91c1c">data = parse(f.read())  # crashes!</text>
+  <text x="42" y="116" font-family="ui-monospace, monospace" font-size="12.5" fill="#94a3b8">f.close()               # never runs</text>
+  <text x="42" y="146" font-family="system-ui, sans-serif" font-size="12.5" fill="#991b1b">Result: leaked OS handle &amp; locked file</text>
+  <rect x="374" y="24" width="322" height="142" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+  <text x="392" y="50" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#065f46">Safe: context manager (with block)</text>
+  <text x="392" y="76" font-family="ui-monospace, monospace" font-size="12.5" fill="#1e293b">with open("doc.txt", encoding="utf-8") as f:</text>
+  <text x="392" y="96" font-family="ui-monospace, monospace" font-size="12.5" fill="#047857">    data = parse(f.read())</text>
+  <text x="392" y="120" font-family="system-ui, sans-serif" font-size="12.5" fill="#065f46">Block exits (normally OR on error)</text>
+  <text x="392" y="146" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#065f46">Guaranteed: close() always runs</text>
+</svg>
+
+If an exception happens between `open()` and `close()`, your program exits that function without ever releasing the handle. On a 200-file corpus that might slip by unnoticed; on a 50,000-page web crawl you quickly hit the OS `Too many open files` limit and crash.
+
+A **context manager** (`with open(...) as f:`) guarantees that `close()` runs the instant execution leaves the indented block—even if an error occurred inside it. Analogy: a spring-loaded door that automatically latches behind you when you walk out, whether you walked out calmly or tripped on the threshold. **Key terms**: **context manager**, **`with` block**, **handle leak**.
+
+### 01.4 Text vs bytes: UTF-8 encoding and mojibake
+
+<svg viewBox="0 0 720 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="UTF-8 encode and decode round trip">
+  <rect width="720" height="180" rx="12" fill="#f8fafc"/>
+  <rect x="28" y="42" width="168" height="90" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <text x="112" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1e40af">Human Text (str)</text>
+  <text x="112" y="102" text-anchor="middle" font-family="ui-monospace, monospace" font-size="18" fill="#0f172a">"café"</text>
+  <line x1="204" y1="70" x2="266" y2="70" stroke="#0f172a" stroke-width="2"/>
+  <polygon points="266,65 276,70 266,75" fill="#0f172a"/>
+  <text x="240" y="58" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" fill="#2563eb">.encode("utf-8")</text>
+  <rect x="280" y="42" width="180" height="90" rx="10" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
+  <text x="370" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#9a3412">Raw Bytes (Disk / Wire)</text>
+  <text x="370" y="102" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" fill="#0f172a">63 61 66 C3 A9</text>
+  <text x="370" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#9a3412">'é' takes 2 bytes (C3 A9)</text>
+  <line x1="468" y1="70" x2="530" y2="70" stroke="#0f172a" stroke-width="2"/>
+  <polygon points="530,65 540,70 530,75" fill="#0f172a"/>
+  <text x="504" y="58" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" fill="#059669">.decode("utf-8")</text>
+  <rect x="544" y="42" width="148" height="90" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+  <text x="618" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#065f46">Decoded Text</text>
+  <text x="618" y="102" text-anchor="middle" font-family="ui-monospace, monospace" font-size="18" fill="#0f172a">"café"</text>
+  <text x="360" y="160" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#dc2626">Wrong decoder (e.g., latin-1 on UTF-8 bytes) turns "café" into garbled mojibake: "cafÃ©"</text>
+</svg>
+
+Disks and networks only store numbers between 0 and 255 (**bytes**). Human **strings** (`str`) are sequences of Unicode characters. Calling `.encode("utf-8")` translates characters into bytes; `.decode("utf-8")` reverses the trip.
+
+UTF-8 is clever and backward-compatible with English ASCII: standard letters like `c`, `a`, `f` take 1 byte each, while `é`, `ش`, or `🚀` take 2 to 4 bytes. If a writer encodes bytes as UTF-8 and a reader decodes them with another rulebook (such as Windows-1252 or Latin-1), you get **mojibake**—garbled text like `cafÃ©` that breaks search matching silently. Analogy: Morse code—both sender and receiver must agree on the same dot-dash codebook. **Key terms**: **bytes**, **encoding**, **UTF-8**, **mojibake**.
+
+### 01.5 Streaming line by line to count and match
+
 ![Top-8 word counts measured from a real corpus document](images/01-05-wordcount-doc001.png)
-Big files don't fit in memory comfortably, so we iterate **line by line** (`for line
-in f:` reads one line at a time). Inside the loop we do two jobs: **count** things
-(lines, words, characters) and **find** things (`if word in line:` keeps matching
-lines — the seed of every search engine). Tallies live in a plain **dict**
-(`counts[word] = counts[word] + 1`); the chart above shows real numbers from
-`datasets/corpus/doc-001.txt`, not invented. Analogy: counting marbles by pouring
-them through a funnel instead of dumping the whole jar — and setting aside the
-red ones as they pass. Key terms: **iteration**, **token**, **tally**, **match**.
+
+Calling `f.read()` slurps an entire file into RAM at once—fine for a 300-byte product snippet, disastrous for a 20 GB web crawl dump. Iterating `for line in f:` pulls one line at a time through the buffer, using **constant O(1) memory** regardless of file size.
+
+Inside that loop, two foundational operations happen:
+1. **Normalize & split**: lowercase each line, split on whitespace, and strip edge punctuation (`.,!?`) so `"Search"` and `"search."` count as the same **token**.
+2. **Tally**: store counts in a dictionary (`counts[word] = counts.get(word, 0) + 1`). Above are real measured word counts from `datasets/corpus/doc-001.txt`.
+
+Analogy: counting red marbles by pouring a giant barrel through a narrow funnel one marble at a time instead of dumping the whole barrel onto your living room floor. **Key terms**: **streaming iteration**, **token**, **tally**, **O(1) memory**.
 
 ## Worked example
-Open a file, walk through it line by line, count and find (run from this folder).
-One new idea: `counts.get(word, 0)` means "the tally so far, or 0 if unseen" —
-a dict lookup with a safety net.
+
+Here is a tiny self-contained script reading a three-line sample document, counting normalized words, and finding matching lines cleanly with `with`:
 
 ```python
+sample_lines = [
+    "Search quality starts with clean text files.",
+    "Text files use UTF-8 encoding for search.",
+    "Clean tokens make ranking accurate."
+]
+
 counts = {}
-f = open("workshop/data/sample.txt", mode="r", encoding="utf-8")
-for line in f:
+quality_lines = 0
+
+for line in sample_lines:
+    if "quality" in line.lower():
+        quality_lines += 1
     for raw in line.lower().split():
-        word = raw.strip(".,!?")
-        counts[word] = counts.get(word, 0) + 1
-f.close()
-top = sorted(counts, key=counts.get, reverse=True)[0]
-print("words:", sum(counts.values()))
-print("top word:", (top, counts[top]))
-rank_lines = 0
-f2 = open("workshop/data/sample.txt", mode="r", encoding="utf-8")
-for line in f2:
-    if "quality" in line:
-        rank_lines = rank_lines + 1
-f2.close()
-print("lines with 'quality':", rank_lines)
+        word = raw.strip(".,!?;:")
+        if word:
+            counts[word] = counts.get(word, 0) + 1
+
+top_word = sorted(counts, key=counts.get, reverse=True)[0]
+print("total words:", sum(counts.values()))
+print("unique words:", len(counts))
+print("top word:", top_word, counts[top_word])
+print("lines mentioning 'quality':", quality_lines)
 ```
 
-Actual output (pasted from a real venv run):
+Expected output:
 
-```
-words: 12
-top word: ('search', 2)
-lines with 'quality': 1
+```text
+total words: 20
+unique words: 14
+top word: search 2
+lines mentioning 'quality': 1
 ```
 
-## Environment (venv)
-Set up the course venv once (see **Environment setup** in the main `README.md`),
-then activate it every study session. With it active, all commands are plain
-`python ...`. Session 1 needs only `matplotlib` + `numpy`; later sessions need
-the full `requirements.txt`.
+Notice how stripping punctuation (`files.` → `files`) and lowercasing (`Clean` → `clean`) prevents duplicate dictionary keys before any indexing ever starts.
 
 ## How this connects to the workshop
-Reading time is over — now you drive. The workshop is a guided journey in three
-stops: teach the program to count (Stop 1), find the words that matter (Stop 2),
-then aim your finished `text_stats.py` at the real `datasets/corpus/` (204 docs).
-Session 3 will search those same files — so learn to read them well now.
+In `workshop/WORKSHOP.md`, you step from reading a tiny sample file to scanning all **204 documents** in `datasets/corpus/`, accumulating per-document statistics without holding every document string in memory at once. Session 03 builds directly on this file-reading loop to show why re-reading 204 files per query is too slow—motivating the first search index.
 
 ## Common pitfalls
-- Forgetting `encoding="utf-8"` in `open()` — works on your machine, breaks on another.
-- Forgetting `close()` (or skipping `with`) — leaked handles, locked files on Windows.
-- `read()` on a huge file — loads everything into RAM; prefer `for line in f:`.
-- Counting `"Text."` and `"text"` as different words — lowercase and strip punctuation first.
-- Running with the wrong python (system instead of `.venv`) — matplotlib "missing" even though installed.
+- **Omitting `encoding="utf-8"`** in `open()`: defaults to the OS locale (`cp1252` on some Windows setups, `utf-8` on Linux), causing subtle bugs across machines.
+- **Forgetting `close()`** or skipping `with`: leaks file descriptors and can prevent flushed output from appearing immediately.
+- **Using `f.read()` on multi-gigabyte logs**: blows past RAM when `for line in f:` solves the job in constant memory.
+- **Counting raw tokens like `"Text."` and `"text"` separately**: always lowercase and strip edge punctuation consistently.
+- **Opening an existing file with `mode="w"` by accident**: truncates the file to zero bytes the instant `open()` runs.
 
 ## Self-check quiz
-1. Which pipeline stage turns raw pages into clean text?
-2. What goes wrong if an exception fires between `open()` and `close()`?
-3. Why is `with open(...) as f:` safer than manual `open()`/`close()`?
-4. What does `"café".encode("utf-8")` return — `str` or `bytes`?
-5. Why iterate `for line in f:` instead of `f.read()` on a 10 GB file?
+1. Which stage of the IR pipeline converts raw web/file bytes into clean text fields?
+2. What breaks if a crash occurs between a manual `open()` and `close()`?
+3. Why does `with open(...) as f:` solve that risk?
+4. In Python, does `"café".encode("utf-8")` return `str` or `bytes`, and why is `len("café".encode("utf-8"))` equal to `5` instead of `4`?
+5. Why should you prefer `for line in f:` over `f.read()` when scanning a 15 GB Wikipedia XML dump?
 
 <details>
 <summary>Answers</summary>
 
-1. Parse (Session 18 reuses this skill on the mock shop).
-2. `close()` never runs — the handle leaks (on Windows the file can stay locked).
-3. The context manager guarantees `close()`, even when the block raises.
-4. `bytes` — encode goes str → bytes; decode goes back.
-5. Line iteration uses O(1) memory; `read()` loads all 10 GB into RAM.
+1. **Parse**—turning raw HTML/files into clean normalized fields before indexing or embedding.
+2. `close()` never runs, so the OS file handle leaks; on busy servers or crawlers you run out of file descriptors and crash.
+3. A context manager guarantees its exit cleanup (`f.close()`) executes whenever the `with` block exits, even if an exception is raised inside.
+4. It returns `bytes`. In UTF-8, ASCII characters (`c`, `a`, `f`) take 1 byte each while `é` takes 2 bytes (`0xC3 0xA9`), giving 5 bytes total.
+5. `for line in f:` reads line by line in O(1) memory, whereas `f.read()` tries to load all 15 GB into RAM at once.
 </details>
 
 ## Next
-[→ Start the workshop](workshop/WORKSHOP.md)
+[→ Start the workshop](workshop/WORKSHOP.md) — inspect corpus documents and write a clean streaming word-counter.

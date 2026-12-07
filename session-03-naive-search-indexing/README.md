@@ -1,179 +1,168 @@
 # Session 03 — Naive Search & the Idea of Indexing
-> Session 1 taught you to open a file. Today you open two hundred — and discover why no search engine on earth ever does that twice.
+> Session 01 opened one text file. What happens when a user searches 204 files—or 20 million—and why does pre-computing an index turn slow scans into microsecond lookups?
 
 ## What you'll learn
-- The one question every search engine exists to answer, and the two ways to answer it
-- What a **linear scan** is, why it is honest and obvious, and why it is hopeless
-- How to build a `{term: [filenames]}` dictionary in one pass and answer a query with a single lookup
-- What **O(corpus)** vs **O(query)** actually means, with measured numbers from the real corpus
-- Why the dictionary you are about to write is one small step away from a real inverted index
+- The two fundamental strategies to answer a search query: **linear scan** vs **pre-built index**
+- Why exact whole-token matching differs from brittle substring matching (`"art"` inside `"cart"`)
+- Measured latency and scaling curves: **O(corpus)** growth vs **O(query)** lookup
+- Why indexing does not eliminate work—it moves one scan *up front* so every query is instant
+- How a `{term: [doc_ids]}` dictionary is one short step away from a full **inverted index**
 
 ## Concepts
 
 ### 03.1 One question, two strategies
-![Page-flipping versus the index at the back of the book](images/03-01-page-flipping-vs-book-index.png)
-A search engine does exactly one thing: given a **query** ("rovers"), return the
-documents that contain it. There are only two strategies. Either you **scan**
-every document in the **corpus** every single time a question arrives — read
-page 1, read page 2, read page 3 — or you do that reading work *once* and write
-the answers down somewhere you can jump to. Analogy: to find a friend in a
-stadium you either walk every row, or you look at the section numbers on the
-tickets and walk straight to the right block. Key terms: **corpus**, **query**,
-**scan**, **index**.
 
-Both strategies return *the same answers*. The entire game is which one you pay
-for, and when.
-
-### 03.2 Strategy A — the linear scan
-![Measured cost of one query: linear scan vs building the index vs a dict lookup](images/03-02-scan-vs-lookup-timing.png)
-The **linear scan** is the honest, obvious, five-line version: take the list of
-files, and for each one open it, split it into **tokens** (words), and ask
-"is my term in here?". Repeat that for every query that ever arrives. The red bar
-above is measured, not imagined: on our 204-document corpus — files of about 270
-bytes each, small enough to read in one glance — **one query costs 31.4 ms**.
-That is the entire price of one search: the whole collection, re-read from
-scratch. (Every number in this README and in these charts comes from one real
-`python images/make_images.py` run on the machine described under *Environment*;
-rerun it and your milliseconds will differ.) Analogy: answering "where is my
-keys?" by re-reading every book in the house. Key terms: **linear scan**,
-**token**, **whole-word match**, **O(corpus)**.
-
-Note the middle bar while you are here: building the index costs about the same
-as *one* scan (36.4 ms). That is the price of admission, and you pay it once.
-
-### 03.3 Strategy B — the dictionary
-![Measured query cost as the corpus grows: one line climbs, one line lies flat](images/03-03-cost-growth.png)
-So read every file **once**, and while you are already holding it, write down
-what you saw: for every word, which files contained it. The result is a plain
-Python **dict** — the most ordinary object in the language:
-
-```python
-{"python": ["doc-a.txt", "doc-c.txt"], "shot": ["doc-b.txt"], ...}
+```mermaid
+flowchart TB
+    Q["Query: 'rovers'"] --> A["Strategy A: Linear Scan<br/>Open every doc -> tokenize -> check match"]
+    Q --> B["Strategy B: Index Lookup<br/>Look up index['rovers'] -> jump straight to matching docs"]
+    A --> R["Same Exact Result Set"]
+    B --> R
 ```
 
-Afterwards a query is not a search at all, it is a **lookup**: hand the dict the
-term, get the list back. Measured on the same corpus, that is **0.098 µs** —
-about 320,000 times faster than the scan. Analogy: the index at the back of the
-book. Key terms: **dict**, **lookup**, **index time**, **query time**.
+Every search engine answers one core question: *Given a query like `"rovers"`, which documents contain it?* Notice that Strategy A and Strategy B produce the **exact same matching document list**. The only difference is *when* the engine pays the cost of reading the corpus:
+- **Linear scan**: read every file from scratch **on every single query**.
+- **Pre-built index**: read every file **once** ahead of time, record every word's location in a lookup table, and answer every future query in a single dictionary lookup.
 
-The catch is honest and worth saying out loud: building the dict means reading
-every file once, so indexing is not free — it is *the same work as one scan*,
-moved earlier in time. You are not magicing work out of nothing. You are
-converting a per-query cost into a one-time cost.
+Analogy: looking for a recipe in a 400-page cookbook. You can either flip through pages 1 to 400 every time you cook (**linear scan**), or look at the alphabetical **index at the back of the book** and jump straight to pages 42 and 118 (**index lookup**). **Key terms**: **corpus**, **linear scan**, **index**, **lookup**.
 
-### 03.4 O(corpus) vs O(query): how the work *grows*
-![Same query against a growing corpus: the scan line climbs, the lookup line lies flat](images/03-03-cost-growth.png)
-The **O(...)** notation is not maths gymnastics — it is just the answer to "what
-happens when I get **more** documents?". Read the chart: going from 25 to 204
-documents — roughly 8× more data — makes the red scan line roughly 8× slower.
-Double the corpus, double the wait. That is **O(corpus)**: the work grows *with
-the collection*. The green line, over exactly the same range, stays flat on the
-floor at a few hundred nanoseconds. That is **O(query)**: the work grows with
-*your question*, and a one-word question does not get harder because the library
-grew. Analogy: sweeping the floor is O(rooms); checking whether you already own
-a book title is O(1). Key terms: **complexity**, **O(corpus)**, **O(query)**,
-**one-time cost**.
+### 03.2 Strategy A: the linear scan (honest, simple, unsustainable)
 
-This is the single most important idea in the course. Google did not become fast
-by writing a cleverer loop; it became fast by paying a fixed price up front so
-that every future question is cheap.
+![Measured latency: linear scan (31.4 ms) vs index build (36.4 ms) vs dictionary lookup (0.098 microseconds)](images/03-02-scan-vs-lookup-timing.png)
 
-### 03.5 This dict is one step away from an inverted index
-![From {term: [filenames]} to document ids to postings lists](images/03-04-bridge-to-inverted-index.png)
-Look hard at what you just built: a mapping from a **term** to the documents
-that contain it. If you stop storing filenames and store **document ids**, and
-then also remember *how many times* the term occurred in each one, you get a
-**term frequency**. That object — term → `(document id, count)` pairs — is a
-**postings list**, and the whole collection of them is an **inverted index**.
-It is the data structure behind every lexical search engine that has ever
-existed, and Session 5 is nothing more than adding those two hops to the dict
-you write in this workshop. Analogy: you have already built a phone book; the
-index also records *how often* you call each person. Key terms: **document id**,
-**term frequency**, **postings list**, **inverted index**.
+A linear scan loops over every file in the corpus, splits the text into normalized **tokens** (`word.lower().strip(".,!?:;")`), and checks if the query term matches a whole token. Notice one crucial detail: you must check **whole tokens**, never raw substrings (`"art" in text` would wrongly match `"cart"` and `"start"`!).
+
+Measured on our 204-document corpus (`datasets/corpus/`, ~270 bytes per file), one linear scan takes **31.4 ms**. That sounds small until you multiply by 1,000 searches (31.4 seconds) or imagine 2,000,000 documents (over 5 minutes *per search*).
+
+Also look closely at the middle bar above: **building the dictionary takes 36.4 ms**—nearly identical to *one* scan! Indexing is not magic free lunch; it pays one scan's worth of work up front. **Key terms**: **token**, **whole-word match**, **index-time cost**, **query-time cost**.
+
+### 03.3 Strategy B: the term-to-document dictionary
+
+If we read each document once during indexing and record each term inside a dictionary (a hash table):
+
+```python
+{
+    "rovers": ["doc-041", "doc-088"],
+    "bread":  ["doc-005", "doc-006", "doc-017", ...],
+    "python": ["doc-009", "doc-011", "doc-013", ...]
+}
+```
+
+Once built, answering `"rovers"` requires **zero file opens**—just one dictionary hash lookup: `index.get("rovers", [])`. Measured on the exact same machine and corpus, that lookup takes **0.098 µs** (less than one ten-millionth of a second)—roughly **320,000× faster** than re-scanning the 204 files!
+
+Two simple rules keep the dictionary accurate:
+1. Apply the **exact same normalizer** (lowercase + punctuation strip) when indexing documents and when parsing the user's query.
+2. **Deduplicate per document**: if `"bread"` appears 3 times in `doc-005`, append `"doc-005"` once (checking `if index[term][-1] != doc_id`), otherwise a single document floods your result list. **Key terms**: **dictionary index**, **query normalization**, **deduplication**.
+
+### 03.4 How cost grows: `O(corpus)` vs `O(query)`
+
+![Measured scaling curve as corpus size grows from 25 to 204 documents](images/03-03-cost-growth.png)
+
+Big-O notation here answers one practical engineering question: *What happens to search latency when your company adds 10× more documents?*
+- **Linear scan = `O(corpus)`**: going from 25 to 204 documents (8× larger corpus) makes the red scan curve roughly 8× slower. Double your catalog, double every user's wait time.
+- **Dictionary lookup = `O(query)`**: across that same 8× corpus growth, the green hash-lookup line stays completely flat near zero. Looking up one word takes one hash jump whether the library holds 200 books or 20 million!
+
+Analogy: vacuuming every room in a hotel scales with the size of the hotel (`O(building)`), whereas looking up a guest's room number at the front desk ledger stays fast no matter how many wings the hotel adds (`O(1)`). **Key terms**: **`O(corpus)`**, **`O(query)`**, **scalability**, **amortized cost**.
+
+### 03.5 Two small hops to a real inverted index
+
+<svg viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Evolution from term-to-filename dictionary to inverted index postings list">
+  <rect width="720" height="220" rx="12" fill="#f8fafc"/>
+  <rect x="28" y="18" width="664" height="50" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+  <text x="44" y="38" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">Today (Session 03) — Term to Filenames</text>
+  <text x="44" y="57" font-family="ui-monospace, monospace" font-size="13" fill="#0f172a">{"bread": ["doc-005.txt", "doc-006.txt", "doc-017.txt"]}</text>
+  <line x1="360" y1="68" x2="360" y2="88" stroke="#64748b" stroke-width="2"/>
+  <polygon points="355,86 365,86 360,94" fill="#64748b"/>
+  <text x="374" y="85" font-family="system-ui, sans-serif" font-size="11.5" font-style="italic" fill="#475569">Hop 1: normalize filenames into compact sorted Doc IDs</text>
+  <rect x="28" y="94" width="664" height="50" rx="8" fill="#fff7ed" stroke="#f97316" stroke-width="1.8"/>
+  <text x="44" y="114" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#c2410c">Step 1 — Term to Sorted Doc IDs</text>
+  <text x="44" y="133" font-family="ui-monospace, monospace" font-size="13" fill="#0f172a">{"bread": ["doc-005", "doc-006", "doc-017"]}</text>
+  <line x1="360" y1="144" x2="360" y2="164" stroke="#64748b" stroke-width="2"/>
+  <polygon points="355,162 365,162 360,170" fill="#64748b"/>
+  <text x="374" y="161" font-family="system-ui, sans-serif" font-size="11.5" font-style="italic" fill="#475569">Hop 2: record term frequency (tf) inside each document</text>
+  <rect x="28" y="170" width="664" height="40" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8"/>
+  <text x="44" y="195" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#065f46">Session 05 Inverted Index: "bread" -&gt; [(doc-005, tf=3), (doc-006, tf=1), (doc-017, tf=1)]</text>
+</svg>
+
+What you build today is already **90% of a real search engine index**. Right now, your dictionary tracks *which* documents mention a word (`{"bread": ["doc-005", "doc-006", "doc-017"]}`). Two small upgrades in **Session 05** turn it into a full **inverted index**:
+1. Guarantee every document list is stored as **sorted document IDs** (so multi-word `AND` queries can intersect fast).
+2. Store **term frequency (`tf`)**—how many times the word appeared in each document—so **Session 07–08** can rank `doc-005` (`bread` × 3) higher than a brief mention (`tf=1`).
+
+Analogy: today's dictionary tells you which people in town own a car; an inverted index also notes how many cars are in each driveway. **Key terms**: **document ID**, **term frequency (`tf`)**, **postings list**, **inverted index**.
 
 ## Worked example
 
-Six pretend documents, one per line of `workshop/data/sample_notes.txt`. Build
-the dictionary the index way, then check line by line the naive way, and compare.
-New idea in one line: `.split("\n")` cuts a string into a **list of lines**, and
-`"a" + "b"` glues text together (str() is needed to glue a number or a list).
+Build a tiny dictionary index over 5 mini-documents, run a linear scan side by side, and verify both strategies return identical results:
 
 ```python
-f = open("workshop/data/sample_notes.txt", mode="r", encoding="utf-8")
-docs = f.read().strip().split("\n")     # one line = one tiny "document"
-f.close()
+docs = [
+    "doc-0: Python search engines index text fast.",
+    "doc-1: Fresh bread bakes until golden.",
+    "doc-2: Learn Python loops and dictionaries.",
+    "doc-3: Tomato sauce simmers slowly.",
+    "doc-4: Search ranking uses Python and math.",
+]
+
 term = "python"
-index = {}                              # term -> which lines mention it
-for i in range(len(docs)):
-    for word in docs[i].lower().split():
-        word = word.strip(":.,!?")
+
+# Strategy A: Linear scan (reads every document on every query)
+scan_hits = []
+for i, doc in enumerate(docs):
+    tokens = [w.strip(".,!?:;") for w in doc.lower().split()]
+    if term in tokens:
+        scan_hits.append(i)
+
+# Strategy B: Pre-built dictionary index (build once, look up in O(1))
+index = {}
+for i, doc in enumerate(docs):
+    for raw in doc.lower().split():
+        word = raw.strip(".,!?:;")
         if word not in index:
             index[word] = [i]
         elif index[word][-1] != i:
             index[word].append(i)
-scan = []                               # the naive way: check line by line
-for i in range(len(docs)):
-    for raw in docs[i].lower().split():
-        if raw.strip(":.,!?") == term:
-            scan.append(i)
-print("linear scan:", scan)
-print("dict lookup:", index[term])
-print("same answer:", scan == index[term])
+
+print("linear scan:", scan_hits)
+print("dict lookup:", index.get(term, []))
+print("exact match:", scan_hits == index.get(term, []))
 ```
 
-Actual output (pasted from a real venv run):
+Expected output:
 
-```
+```text
 linear scan: [0, 2, 4]
 dict lookup: [0, 2, 4]
-same answer: True
+exact match: True
 ```
 
-Both strategies found lines 0, 2 and 4 — the three lines that mention *python* —
-and they agree. That agreement is the only thing that makes the speedup worth
-anything.
-
-## Environment (venv)
-
-Set up the course venv once (see **Environment setup** in the main `README.md`),
-then activate it every study session; with it active all commands are plain
-`python ...`. This session needs only the standard library plus `matplotlib` for
-the one chart at the end of the workshop — no network, no models, no downloads.
-The timings in the charts were measured on the machine that generated them:
-Windows 11, Intel Core Ultra, Python 3.14.7. Rerun `python images/make_images.py`
-to re-measure on yours; the microseconds move, the ratio does not.
+Both methods agree completely (`[0, 2, 4]`). Without that agreement, a fast index would be worthless—correctness comes first, speed comes second.
 
 ## How this connects to the workshop
-
-The workshop is the same idea with the training wheels off: four stops that
-build the naive scanner, build the dictionary, put a real stopwatch on both, and
-ship a report plus the benchmark chart that shows the index winning. Everything
-is plain `open()`, `for` loops, `dict`, `list` and `sorted()` — no shortcuts,
-because the whole point is to feel how much a twelve-line dict can do.
+In `workshop/WORKSHOP.md`, you build both search strategies over the real 204-document corpus, measure their execution times, and watch `O(corpus)` vs `O(1)` diverge before your eyes. **Session 04** zooms out to show where this index lives inside the full 8-stage search engine architecture.
 
 ## Common pitfalls
-- Listing the same file twice — if a term appears three times in one document and you append blindly, your index says that document matched three times. The `elif index[word][-1] != name:` guard is the whole fix.
-- Matching substrings instead of words: `"art" in text` is also true inside `"cart"`. Compare whole tokens, or the scan and the index will quietly disagree.
-- Forgetting `.lower()` and `.strip(punctuation)` — the index stores `"Rovers"` but the query says `"rovers"`, so you get zero results and blame the dict.
-- Timing a single dict lookup with `time.perf_counter()`. A lookup is ~0.0001 ms; the stopwatch cannot see it. Time 1,000 lookups and divide.
-- Building the index *inside* the query function. Now you pay the one-time cost on every query, and your "index" is slower than the scan that replaced it.
+- **Forgetting duplicate protection per document**: appending `doc_id` every time a word occurs inside the same file produces `[doc-005, doc-005, doc-005]` instead of `[doc-005]`.
+- **Substring checks (`query in text`) instead of token equality**: searching `"art"` mistakenly matches `"cart"`, `"earth"`, and `"smart"`.
+- **Inconsistent normalization**: indexing `"Python"` lowercase while querying `"Python"` uppercase returns zero results.
+- **Rebuilding the index inside `search(query)`**: wipes out every millisecond of speedup by repeating the `O(corpus)` pass on every search.
+- **Timing a single hash lookup**: a single lookup finishes in ~0.1 microseconds, smaller than OS timer jitter—always average across thousands of lookups.
 
 ## Self-check quiz
-1. Your query is one word. What does a linear scan have to touch before it can answer?
-2. The index build costs about as much as one linear scan. Why is it still worth it?
-3. What does `O(corpus)` say about a search engine's latency as it indexes more pages?
-4. You write `index[word].append(name)` with no duplicate guard. What is wrong, and what does it do to the scan-vs-index comparison?
-5. Name the two hops that turn `{term: [filenames]}` into a real inverted index.
+1. Why must linear scan and index lookup return the **exact same** document list before benchmarking speed?
+2. Building the dictionary takes roughly the same time as one linear scan (~36 ms vs ~31 ms). Why is indexing still a huge win?
+3. If your corpus grows from 1,000 documents to 1,000,000 documents (1,000× bigger), roughly how much slower does a **linear scan** get? What about a **dictionary lookup**?
+4. You omit the duplicate check (`elif index[word][-1] != doc_id`), and `"bread"` occurs 3 times in `doc-005`. What breaks?
+5. What two additions turn Session 03's `{term: [filenames]}` dictionary into Session 05's **inverted index**?
 
 <details>
 <summary>Answers</summary>
 
-1. Every document in the corpus — it must open and read all of them, because it cannot know where the word is until it looks.
-2. Because the scan pays that same cost on *every* query, while the index pays it once. From the second query onward the index is ahead, and the gap widens with every query.
-3. That latency grows in step with the collection — adding pages makes every existing search slower. That is exactly why real engines cannot afford brute force.
-4. A document containing the term three times gets listed three times. The result set has duplicates, so the two strategies stop agreeing, and the dict looks artificially "better" than it is.
-5. (a) store **document ids** instead of filenames, (b) store **how many times** the term occurs in each document — term frequency. Sorted, those pairs are **postings lists** (Session 5).
+1. Speed without correctness is broken search—if the index drops matches or includes substring false positives, you are just getting wrong answers faster.
+2. You pay the index-build cost **once**, whereas linear scan pays the full read cost on **every query**. From query #2 onward, the index pulls rapidly ahead.
+3. Linear scan is `O(corpus)`, so 1,000× more documents makes every search ~1,000× slower. Dictionary hash lookup is `O(1)` per term, staying constant in microseconds.
+4. `doc-005` gets listed three times in `index["bread"]`, inflating hit counts and causing the dictionary output to disagree with the linear scan.
+5. Storing canonical sorted **document IDs** and recording each term's **term frequency (`tf`)** inside each document (forming sorted **postings lists**).
 </details>
 
 ## Next
-[→ Start the workshop](workshop/WORKSHOP.md)
+[→ Start the workshop](workshop/WORKSHOP.md) — race a linear scanner against a dictionary index.

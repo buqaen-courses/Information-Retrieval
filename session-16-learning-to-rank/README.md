@@ -62,13 +62,11 @@ Analogy: pointwise grades each runner's finish time alone; pairwise checks who b
   <text x="40" y="96" font-family="monospace" font-size="11.5" fill="#0F172A">row 1: [bm25, tf, len] y=1</text>
   <text x="40" y="118" font-family="monospace" font-size="11.5" fill="#0F172A">row 2: [bm25, tf, len] y=0</text>
   <text x="40" y="140" font-family="monospace" font-size="11.5" fill="#0F172A">row 3: [bm25, tf, len] y=0</text>
-
   <rect x="246" y="24" width="200" height="136" rx="8" fill="#ECFDF5" stroke="#059669"/>
   <text x="346" y="48" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#065F46">Query q02 (group=3)</text>
   <text x="262" y="74" font-family="monospace" font-size="11.5" fill="#0F172A">row 4: [bm25, tf, len] y=2</text>
   <text x="262" y="96" font-family="monospace" font-size="11.5" fill="#0F172A">row 5: [bm25, tf, len] y=0</text>
   <text x="262" y="118" font-family="monospace" font-size="11.5" fill="#0F172A">row 6: [bm25, tf, len] y=1</text>
-
   <rect x="468" y="48" width="188" height="88" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="562" y="76" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">group = [4, 3]</text>
   <text x="562" y="98" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#475569">Never compare row 0 (q01)</text>

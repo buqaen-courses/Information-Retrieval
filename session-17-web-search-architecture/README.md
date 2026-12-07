@@ -56,19 +56,15 @@ Analogy: knocking and reading the "Staff Only" sign on a store door—ignoring i
   <text x="120" y="59" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#334155">Page B</text>
   <circle cx="120" cy="140" r="24" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
   <text x="120" y="144" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#334155">Page C</text>
-
   <line x1="145" y1="62" x2="292" y2="92" stroke="#0284C7" stroke-width="2.5"/>
   <polygon points="292,87 302,94 290,97" fill="#0284C7"/>
   <line x1="145" y1="133" x2="292" y2="104" stroke="#0284C7" stroke-width="2.5"/>
   <polygon points="292,99 302,102 290,109" fill="#0284C7"/>
-
   <circle cx="345" cy="98" r="38" fill="#E0F2FE" stroke="#0284C7" stroke-width="2.5"/>
   <text x="345" y="95" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#0369A1">Page A</text>
   <text x="345" y="112" text-anchor="middle" font-family="monospace" font-size="11" fill="#0C4A6E">PR = 0.42</text>
-
   <line x1="384" y1="98" x2="482" y2="98" stroke="#059669" stroke-width="2.5"/>
   <polygon points="482,93 492,98 482,103" fill="#059669"/>
-
   <circle cx="545" cy="98" r="34" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
   <text x="545" y="95" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#065F46">Page D</text>
   <text x="545" y="112" text-anchor="middle" font-family="monospace" font-size="11" fill="#047857">PR = 0.38</text>

@@ -46,7 +46,6 @@ Analogy: troubleshooting a car that won't move—check fuel in the tank, spark a
   <text x="397" y="77" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#FFFFFF">Cross-Encoder Top-25 (55ms)</text>
   <rect x="564" y="54" width="76" height="38" rx="6" fill="#64748B"/>
   <text x="602" y="77" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#FFFFFF">16ms spare</text>
-
   <text x="40" y="122" font-family="sans-serif" font-size="11.5" fill="#0369A1">■ Embed Query (12ms)</text>
   <text x="195" y="122" font-family="sans-serif" font-size="11.5" fill="#0284C7">■ BM25 + ANN (15ms)</text>
   <text x="355" y="122" font-family="sans-serif" font-size="11.5" fill="#065F46">■ RRF Merge (2ms)</text>

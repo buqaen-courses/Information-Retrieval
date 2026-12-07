@@ -41,7 +41,6 @@ Analogy: learning architecture by laying bricks first, then plumbing and wiring,
   <text x="521" y="79" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">20% Code</text>
   <rect x="582" y="54" width="58" height="40" rx="6" fill="#D97706"/>
   <text x="611" y="79" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">10%</text>
-
   <text x="40" y="124" font-family="sans-serif" font-size="11.5" fill="#334155">• Correctness (40%): End-to-end pipeline runs cleanly &amp; idempotently</text>
   <text x="40" y="143" font-family="sans-serif" font-size="11.5" fill="#334155">• Relevance (30%): Measurable NDCG gain across stages + failure analysis</text>
   <text x="385" y="124" font-family="sans-serif" font-size="11.5" fill="#334155">• Code Quality (20%): Tests, types, config, README</text>

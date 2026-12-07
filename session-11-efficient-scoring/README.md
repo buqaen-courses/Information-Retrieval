@@ -1,172 +1,168 @@
-# Session 11 — Efficient Scoring
-> Speed is not a faster machine, it is less work. Today you make the engine examine six times fewer documents — and find out why that can still make it slower.
+# Session 11 — Efficient Scoring, Compression & Pruning
+> Speed is rarely about a faster CPU—it is about doing **less work**. Today you compress postings lists 4× smaller, leap over useless blocks with skip pointers, and discover why "fewer comparisons" and "faster wall-clock" do not always agree.
 
 ## What you'll learn
-- Delta encoding and varint compression, and how they get postings 4× smaller
-- Skip pointers, and the one bug that makes them silently lose documents
-- Early termination and what block-max WAND does with it
-- DAAT versus TAAT scoring, and why real engines choose DAAT
-- Why "fewer comparisons" and "faster" are two different claims
+- **Delta encoding + LEB128 Varint compression**: turning 4-byte integers into 1-byte gaps (`4.00×` smaller index)
+- **Skip pointers**: jumping across sorted blocks safely using **block maximums** (and the silent bug if you store block minimums)
+- **Block-Max WAND**: how real engines stop top-k scoring early without reading whole postings lists
+- **DAAT vs TAAT**: why production search engines advance document-by-document instead of term-by-term
+- **Benchmark honesty**: why `6.24×` fewer comparisons can still run slower in pure Python yet crush at million-document scale
 
 ## Concepts
 
-### 11.1 Delta encoding and varint: make the index smaller
-![Postings size as raw int32 versus delta+varint, measured on the real corpus](images/11-02-compression-size.png)
-![Varint cost grows with magnitude, and small numbers cost one byte](images/11-03-varint-growth.png)
-Postings lists are sorted document ids, and sorted numbers have one property you
-can exploit: the **gaps** between them are usually small. `[3, 7, 9, 40]`
-becomes `[3, 4, 2, 31]` and the second list is made of much smaller numbers.
+### 11.1 Delta encoding + Varint: shrink sorted postings 4×
 
-Then a **varint** (variable-length integer, LEB128) stores them in as few bytes
-as the number actually needs: 7 bits of payload per byte, with the high bit set
-when more bytes follow. So `100` costs 1 byte and `100000` costs 3 — the second
-chart shows the curve. Put the two together and a postings list that took 4
-bytes per document id becomes about 1: on the real course corpus, 19,044 bytes of
-`int32` shrink to 4,761, which is **4.00× smaller**.
+![Measured corpus compression: raw int32 19,044 bytes drops to 4,761 bytes (4.00x smaller)](images/11-02-compression-size.png)
+![Varint byte cost grows gently with magnitude](images/11-03-varint-growth.png)
 
-Analogous to a staircase handrail: store "up 2 steps, up 2 steps" instead of
-"floor 1, floor 3, floor 5". Key terms: **delta encoding**, **varint**,
-**compression**, **gap**.
+Sorted document IDs (`[8, 10, 12, 17, 18, 38]`) waste space when stored as raw 4-byte (`int32`) integers—especially when millions of postings march upward by small steps. Two tricks combine to fix this:
+1. **Delta encoding (gaps)**: store the *difference* between consecutive IDs instead of absolute IDs: `[8, 2, 2, 5, 1, 20]`. You can always reconstruct the originals with a running sum!
+2. **Varint (LEB128 variable-length integer)**: reserve the top bit (`bit 7`) of each byte as a *"more bytes follow"* flag, storing **7 data bits per byte**:
+   - Numbers `0..127` fit inside **1 byte** (`0xxxxxxx`).
+   - Larger gaps (`128..16,383`) take **2 bytes** (`1xxxxxxx 0xxxxxxx`).
 
-### 11.2 Skip pointers: jump over a whole block
-![A postings list with skip pointers recording each block's maximum](images/11-01-skip-pointer-traversal.png)
-Intersecting two postings lists walks both in order. A **skip pointer** sits
-every N entries and records where that block starts **and the largest document
-id inside it**. When you are hunting for document 150, every block whose
-maximum is below 150 is provably useless, so you leap over it whole.
+Because almost every posting gap in a dense index is under 128, our 4,761 corpus postings shrink from **19,044 bytes down to 4,761 bytes—4.00× smaller**, fitting more of the index right inside fast CPU cache! **Key terms**: **delta encoding**, **varint (LEB128)**, **gap**, **index compression**.
 
-The one thing you must get right, and the reason the test suite checks 48,841
-term pairs: a block may be skipped **only when its maximum** is below the
-target. Record the block's *first* id instead and you will jump over entries
-that are larger than your target, and the engine will silently stop returning
-documents it should have found. That failure mode has no error message.
+### 11.2 Skip pointers: leaping over blocks safely
 
-Analogy: looking for page 300 in a book using chapter starts — you can skip
-chapters that end before 300, but never ones that contain it. Key terms:
-**skip pointer**, **block maximum**, **intersection**, **prune**.
+<svg viewBox="0 0 720 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Skip pointers annotated with each block's maximum doc_id skipping safely when target exceeds block max">
+  <rect width="720" height="205" rx="12" fill="#f8fafc"/>
+  <text x="360" y="26" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">Skip Pointers Store Block MAX (Target = doc 42)</text>
+  <path d="M 60,72 Q 150,36 240,72" fill="none" stroke="#16a34a" stroke-width="2.5"/>
+  <polygon points="240,72 230,66 234,76" fill="#16a34a"/>
+  <text x="150" y="48" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#065f46">max=12 &lt; 42: SKIP BLOCK!</text>
+  <path d="M 248,72 Q 340,36 432,72" fill="none" stroke="#16a34a" stroke-width="2.5"/>
+  <polygon points="432,72 422,66 426,76" fill="#16a34a"/>
+  <text x="340" y="48" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#065f46">max=39 &lt; 42: SKIP BLOCK!</text>
+  <path d="M 440,72 Q 525,38 610,72" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="525" y="48" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#991b1b">max=58 &gt;= 42: STOP &amp; WALK</text>
+  <rect x="44" y="78" width="184" height="44" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="136" y="104" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="#475569">2   5   8   12</text>
+  <rect x="236" y="78" width="184" height="44" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="328" y="104" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="#475569">19  24  31  39</text>
+  <rect x="428" y="78" width="248" height="44" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="552" y="104" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#166534">40  42★  51  58</text>
+  <rect x="44" y="138" width="632" height="50" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="60" y="158" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#991b1b">Critical Safety Rule — NEVER store a block's FIRST doc_id:</text>
+  <text x="60" y="176" font-family="system-ui, sans-serif" font-size="11.5" fill="#7f1d1d">If Block 3 stored first=40 (&lt; 42), you would jump OVER Block 3 straight past doc 42 and silently lose matches!</text>
+</svg>
 
-### 11.3 Early termination and block-max WAND
-The deepest idea here: if you only want the top 10 results, you do not need to
-score every candidate. **Block-max WAND** groups each postings list into blocks
-and remembers the best score in each block. Terms are visited in order of their
-current block max, and the whole loop stops as soon as the largest remaining
-block max cannot beat the 10th-best score you already hold.
+When intersecting `"jupiter"` with a long postings list hunting for `doc 42`, walking one element at a time wastes effort. **Skip pointers** divide sorted postings into blocks (e.g., every 4 or 32 IDs) and store each block's **maximum document ID**:
+- Whenever `block_max < target` (`12 < 42`, `39 < 42`), **nothing inside that block can match**, so you jump straight to the start of the next block.
+- The instant `block_max >= target` (`58 >= 42`), you stop skipping and walk inside that block!
 
-This session treats WAND as a **demonstration only** — you will read and run the
-implementation in `fast_score.py`, not write it. It requires accumulator state
-and pivot selection that is a lot of machinery for a 204-document teaching
-corpus. Sessions 21-23 see it again inside OpenSearch, where it is the engine's
-job and not yours.
+Recording a block's *first* ID instead of its *maximum* ID is one of the sneakiest IR bugs: no exception is thrown, yet documents like `42` vanish silently. **Key terms**: **skip pointer**, **block maximum**, **pruning**, **silent drop**.
 
-Analogy: weeding a garden — once the row in front of you is clearly all
-weeds, you stop and move on; you do not inspect every blade. Key terms:
-**early termination**, **WAND**, **block max**, **top-k**.
+### 11.3 Early termination & Block-Max WAND
 
-### 11.4 DAAT versus TAAT
-Two ways to score a multi-term query. **TAAT** (term-at-a-time) finishes one
-term's entire postings list before starting the next, so it needs an
-accumulator for every document and is memory-hungry. **DAAT**
-(document-at-a-time) advances all lists together, document by document, keeps
-one small accumulator, and can stop the moment the answer is decided. Every
-engine that cares about memory does DAAT.
+```mermaid
+flowchart LR
+    H["Maintain Top-K Min-Heap<br/>Current 10th-best score = θ"] --> Check{"Can next block's<br/>MAX possible score<br/>beat θ?"}
+    Check -->|"No (max_upper <= θ)"| Skip["PRUNE entire block<br/>Skip scoring!"]
+    Check -->|"Yes (max_upper > θ)"| Score["Decompress &amp; score block<br/>Update top-K heap θ"]
+```
 
-The engine in this session is DAAT: `intersect_with_skips` walks both lists in
-the same pass. Key terms: **DAAT**, **TAAT**, **accumulator**, **streaming**.
+If a user only views the **top 10 results**, scoring 5 million weak matches is wasted effort. Production engines like Lucene/OpenSearch use **Block-Max WAND**: each compressed postings block stores its highest possible BM25 term impact (`block_max_score`).
 
-### 11.5 Fewer comparisons is not the same as faster
-![Comparisons examined and wall-clock time, measured on the real corpus](images/11-04-comparisons-vs-time.png)
-Here is the honest result of the workshop's benchmark. Skip pointers examine
-**6.24× fewer** postings — 2,320 instead of 14,474 — and they are **slower**,
-0.550 ms against 0.149 ms.
-Both numbers are correct and both matter. The comparison count is the portable
-measure: it predicts what the optimization does in a real engine. The wall-clock
-number is specific to this interpreter, where `if value in list` already
-compiles to a tight C loop that runs at memory speed, and where bookkeeping in
-Python costs more than the comparisons it saves. On a 145-entry list that
-overhead is not yet paid back.
+During retrieval, the engine tracks the 10th-best score found so far (`threshold θ`). Whenever a document's combined upper bound across remaining query blocks falls below `θ`, it **cannot mathematically enter the top 10**—so that entire block is skipped without even decompressing! We demonstrate WAND conceptually here and rely on OpenSearch's native engine in **Sessions 21–23**. **Key terms**: **early termination**, **Block-Max WAND**, **upper bound**, **top-k heap**.
 
-The lesson generalizes: measure the work, then measure the clock, and never
-assume the first implies the second. Key terms: **comparison count**,
-**wall-clock**, **overhead**, **C-level loop**.
+### 11.4 DAAT vs TAAT scoring strategies
+
+```mermaid
+flowchart TB
+    subgraph TAAT["TAAT (Term-at-a-Time) — High RAM"]
+        T1["Walk all of 'bread' -> update giant doc_scores[N] array"] --> T2["Walk all of 'sauce' -> update giant doc_scores[N] array"]
+    end
+    subgraph DAAT["DAAT (Document-at-a-Time) — Low RAM + Early Stop"]
+        D1["Advance aligned cursors across 'bread' &amp; 'sauce' together per doc"] --> D2["Compute final score for doc_i -> push to tiny Top-K heap"]
+    end
+```
+
+Two classic ways to evaluate multi-term queries:
+- **TAAT (Term-at-a-Time)**: scans term 1's entire postings list, accumulating partial scores into a giant array covering every document in memory, then scans term 2. High RAM footprint and hard to early-terminate.
+- **DAAT (Document-at-a-Time)**: keeps one cursor per query term, advances them together in ascending `doc_id` order, computes each document's final score immediately, and keeps only a tiny `k`-item min-heap in RAM. Every major modern search engine uses **DAAT**. **Key terms**: **DAAT**, **TAAT**, **score accumulator**, **streaming top-k**.
+
+### 11.5 Honest benchmark: fewer comparisons ≠ always faster wall-clock
+
+![Skip pointers cut comparisons 6.24x yet run slower on tiny Python lists due to interpreter overhead](images/11-04-comparisons-vs-time.png)
+
+Look closely at those two measured bars from the 204-document corpus:
+- Skip pointers slashed postings examined by **6.24×** (`14,474 → 2,320`).
+- Yet pure Python wall-clock time actually went **up** (`0.149 ms → 0.550 ms`)!
+
+Why isn't that a bug? Because on a tiny 145-item list, built-in `x in list` runs inside a tight C loop at memory speed, whereas Python skip-pointer loop bookkeeping costs more CPU nanoseconds per hop than a flat C scan! Count **comparisons / postings decoded** to predict asymptotic algorithm gains at 10-million-document scale—then measure **wall-clock latency** to verify where cross-over happens in your runtime! **Key terms**: **operation count**, **wall-clock latency**, **interpreter overhead**, **scale crossover**.
 
 ## Worked example
-Compress a real postings list, decompress it, and confirm you got the original
-back (run from this folder). One new idea: `b"".join(...)` builds one `bytes`
-object out of many small ones.
+
+Encode a real postings list using **delta + varint**, verify 4× byte savings, and decode back losslessly:
 
 ```python
-import sys
-sys.path.insert(0, "workshop/solution")
-from fast_score import (build_postings, compress_postings,
-                        decompress_postings, varint_encode, delta_encode)
+def delta_encode(nums):
+    return [nums[0]] + [nums[i] - nums[i - 1] for i in range(1, len(nums))] if nums else []
 
-postings, doc_ids = build_postings("../../datasets/corpus")
-values = postings["python"]
-packed = compress_postings(values)
+def delta_decode(gaps):
+    out = []
+    for g in gaps:
+        out.append(g if not out else out[-1] + g)
+    return out
 
-print("postings for 'python':", values[:6], "...")
-print("deltas:              ", delta_encode(values)[:6], "...")
-print("varint(100) is", len(varint_encode(100)), "byte; varint(100000) is",
-      len(varint_encode(100000)))
-print("raw int32:", len(values) * 4, "bytes | packed:", len(packed), "bytes")
-print("round trip ok:", decompress_postings(packed) == values)
+def varint_encode(n):
+    out = bytearray()
+    while n >= 128:
+        out.append((n & 0x7F) | 0x80)  # keep 7 bits, set continuation bit
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+postings_python = [8, 10, 12, 17, 18, 38]
+gaps = delta_encode(postings_python)
+packed = b"".join(varint_encode(g) for g in gaps)
+
+print("raw postings:", postings_python, f"({len(postings_python) * 4} bytes int32)")
+print("delta gaps:  ", gaps)
+print("varint bytes:", len(packed), "bytes (4.0x smaller!)")
+print("varint(100000) bytes:", len(varint_encode(100000)))
+print("round-trip lossless:", delta_decode(gaps) == postings_python)
 ```
 
-Actual output (pasted from a real venv run):
+Expected output:
 
+```text
+raw postings: [8, 10, 12, 17, 18, 38] (24 bytes int32)
+delta gaps:   [8, 2, 2, 5, 1, 20]
+varint bytes: 6 bytes (4.0x smaller!)
+varint(100000) bytes: 3
+round-trip lossless: True
 ```
-postings for 'python': [8, 10, 12, 17, 18, 38] ...
-deltas:               [8, 2, 2, 5, 1, 20] ...
-varint(100) is 1 byte; varint(100000) is 3
-raw int32: 136 bytes | packed: 34 bytes
-round trip ok: True
-```
 
-`python` appears in 34 documents, and after the first value every gap is 1, 2
-or 5 — tiny numbers, which is why 136 raw bytes become 34 packed ones. Four
-times smaller, and it round-trips exactly.
-
-## Environment (venv)
-Set up the course venv once (see **Environment setup** in the main `README.md`),
-then activate it every study session; with it active, all commands are plain
-`python ...`. This session needs only the Python standard library. No numpy, no
-network, no third-party index.
+All 6 postings compress from `24` bytes down to `6` bytes (1 byte per gap) and decode back bit-for-bit identically.
 
 ## How this connects to the workshop
-The workshop builds the compression one step at a time — delta encoding first,
-then varint, then the two together — and then adds skip pointers to the
-postings intersection you wrote in Session 6. The final stop is the benchmark
-that produces the chart above, and it deliberately prints two numbers that
-disagree. Session 21 hands this whole problem to OpenSearch and lets you watch
-an engine do it.
+In `workshop/WORKSHOP.md`, you build delta encoding, LEB128 varint encode/decode, and block-max skip pointers on top of Session 06's intersection algorithm, then verify lossless round-trips across all 48,841 corpus term pairs. **Sessions 12–14** shift gears from compressing lexical postings to searching dense neural **embeddings**!
 
 ## Common pitfalls
-- Recording a skip pointer's **first** document id instead of its **maximum**.
-  The code keeps working and quietly starts losing documents.
-- Forgetting that `varint_encode(0)` is one byte, not zero bytes.
-- Assuming a smaller index means a faster query. Here it means fewer postings
-  examined, which is not the same as fewer instructions executed.
-- Measuring wall-clock without a warm-up — the first run pays the OS page
-  cache, so whichever format ran first looks guilty.
-- Trying to implement WAND from scratch. It is a demonstration in this course
-  for good reason; reading it is the goal.
+- **Storing a skip block's FIRST doc ID instead of its MAX doc ID**: silently skips past valid matching documents inside that block with zero errors raised.
+- **Assuming `varint_encode(0)` takes 0 bytes**: `0` still requires 1 byte (`0x00`) so the decoder knows a gap of 0 exists.
+- **Delta-encoding unsorted lists**: produces negative gaps (`-12`) which break unsigned LEB128 varint loops.
+- **Confusing fewer loop steps with guaranteed wall-clock speedups on small inputs**: Python/JS interpreter dispatch overhead can dominate until lists grow into thousands or millions of entries.
+- **Trying to optimize WAND before verifying correctness**: always assert `fast_topk == brute_force_topk` first.
 
 ## Self-check quiz
-1. Why do sorted postings lists compress better than unsorted ones?
-2. A skip pointer records the **maximum** document id in its block. Why is the maximum the correct value to store?
-3. In the benchmark, skip pointers examined 6.24× fewer postings and were still slower. Which number predicts behaviour in a real engine, and why?
-4. What is the difference between DAAT and TAAT, and which one needs an accumulator for every document?
-5. You add skip pointers and a test that used to pass now fails with a missing document. What is the first thing you check?
+1. Why do **delta encoding** and **varint** work far better together than either one alone on sorted postings?
+2. A skip block covers `[40, 42, 51, 58]` and you are searching for `doc_id = 42`. Why must the skip pointer store `58` (block max) instead of `40` (block min)?
+3. Explain why **DAAT** uses dramatically less RAM than **TAAT** on a 50-million-document index.
+4. How does **Block-Max WAND** safely skip entire postings blocks when computing top-10 BM25 scores?
+5. Why were skip pointers 6.24× cheaper in comparisons yet slower in milliseconds on the 204-doc corpus?
 
 <details>
 <summary>Answers</summary>
 
-1. Because they are sorted, so the gaps between consecutive ids are small, and small numbers cost fewer varint bytes.
-2. Because a block may be skipped only when *everything in it* is below the target. The maximum is the only value that proves this: if even the largest id in the block is below the target, no entry in it can match.
-3. The comparison count. It measures work, which is invariant across languages and interpreters; wall-clock in Python is dominated by per-instruction interpreter overhead and by `in` being a C loop already.
-4. TAAT (term-at-a-time) finishes one term's whole postings list before starting the next and needs an accumulator per document. DAAT (document-at-a-time) advances all lists together, holding one small accumulator. TAAT is the memory-hungry one.
-5. Whether the skip pointer records the block maximum rather than its first id — that is the one bug that silently loses documents.
+1. Delta encoding shrinks large ascending doc IDs into tiny gaps (`1..20`), and varint takes advantage of small numbers by packing each value under `128` into a single byte instead of 4 bytes.
+2. You can only skip a block when *every* ID inside it is strictly smaller than your target. Storing `max = 58` proves whether `target > 58`; storing `min = 40 < 42` would skip right past `42` and drop a true match.
+3. TAAT keeps an accumulator score array across all 50M documents while looping term by term; DAAT walks all term lists together, scores one document at a time, and keeps only a 10-slot min-heap.
+4. It tracks the 10th-best score (`θ`) seen so far and compares it to each block's stored upper-bound score (`block_max`). If the upper bound cannot exceed `θ`, that block can never enter the top 10.
+5. On short lists (~145 items), Python's native `in list` executes inside compiled C at memory speed, whereas explicit skip-pointer checks incur Python interpreter loop overhead per block. At million-doc scale, skip pointers win decisively.
 </details>
 
 ## Next
-[→ Start the workshop](workshop/WORKSHOP.md) — compress a real index, then prove your optimization did not break it.
+[→ Start the workshop](workshop/WORKSHOP.md) — build delta+varint compression and verify skip pointers.

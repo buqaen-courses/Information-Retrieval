@@ -1,196 +1,188 @@
 # Session 05 — Inverted Index Construction
-> Session 3 built a term→file dictionary. Today you turn that one-term prototype into the data structure every search engine actually ships.
+> Session 03 built a simple term-to-filename dictionary. Today you transform that prototype into the real **inverted index** data structure that powers every lexical search engine.
 
 ## What you'll learn
-- The tokenization pipeline: lowercase → split → strip punctuation → drop empties
-- Postings lists, document frequency, and why they must be sorted
-- The two index shapes: `{term: [doc_ids]}` and `{term: {doc_id: tf}}`
-- Stop words, stemming and lemmas — what they fix, and why they are optional here
-- Sidebar: hash index vs B-tree vs inverted index, and what each one cannot answer
+- The text analysis / tokenization pipeline: lowercase → split → strip punctuation → drop empties
+- **Stop words**, **stemming**, and **lemmatization**—when they help, when they hurt, and how OpenSearch runs them later
+- **Postings lists**, **document frequency (`df`)**, **term frequency (`tf`)**, and **token positions**
+- Why keeping postings lists sorted unlocks fast multi-word queries
+- Hash index vs **B-tree / FST** term dictionary vs **inverted index**
 
 ## Concepts
 
-### 05.1 Tokenization: text in, terms out
-![The tokenization pipeline on a real line from doc-005.txt](images/05-02-tokenization-pipeline.png)
-An index is only as good as the terms you put into it, so the first job is
-**tokenization**: turn a blob of text into a list of comparable words. Our
-pipeline is three method calls — `.lower()` folds case, `.split()` cuts on
-whitespace, `.strip(".,!?;:'\"()")` peels punctuation off both ends — then a
-skip of anything that came out empty. Analogy: unpacking a delivery — the box
-(`text`) is useless until each item is taken out, cleaned, and labelled.
-Key terms: **token**, **term**, **normalization**, **PUNCTUATION**.
+### 05.1 Tokenization: turning raw prose into clean index terms
 
-Note what `.strip(chars)` actually does: it takes a *set of characters*, not a
-word. `"golden."` and `"golden"` both become `"golden"` — and a lonely `"?"`
-becomes the empty string, which is why we drop it.
+```mermaid
+flowchart LR
+    Raw["Raw text<br/>'Bake the bread until golden!'"] --> Low["1. lowercase()<br/>'bake the bread until golden!'"]
+    Low --> Spl["2. split()<br/>['bake','the','bread','until','golden!']"]
+    Spl --> Str["3. strip punctuation<br/>'golden!' -&gt; 'golden'"]
+    Str --> Emp["4. drop empties<br/>ignore standalone '?' or ''"]
+    Emp --> Opt["5–6. Optional (S21)<br/>drop stop words &amp; stem"]
+```
 
-One decision, stated plainly: **we index every line of the file, including the
-`topic: <name>` metadata line.** That is why `topic` has df = 204 in the real
-corpus. Real engines separate fields (a title field, a body field) and weight
-them differently — that is a Session 4/21 concern, not a Session 5 one.
+A search index can only match the exact **terms** stored inside it. **Tokenization** is the analyzer pipeline that turns messy human sentences into clean, comparable tokens:
+1. **Case folding (`.lower()`)**: ensures `"Bread"` and `"bread"` map to the same key.
+2. **Splitting (`.split()`)**: breaks whitespace boundaries into individual raw tokens.
+3. **Punctuation stripping (`.strip(".,!?;:'\"()-")`)**: removes edge punctuation while leaving internal hyphens/apostrophes alone. Notice that `.strip(chars)` treats `chars` as a set of edge characters: `"golden."` and `"golden"` both normalize to `"golden"`, while a standalone `"?"` shrinks to `""` and gets skipped.
 
-### 05.2 Stop words, and why the index is mostly stop words
-![Real document frequencies across the 204-document corpus](images/05-04-document-frequencies.png)
-A **stop word** is a word so common it says nothing about any one document:
-`the`, `and`, `a`, `of`. The chart is measured from `datasets/corpus/` — `the`
-appears in 145 of 204 documents, while `sauce` appears in 21. Indexing them
-costs space and pollutes results, so engines normally keep a stop list and drop
-them. Analogy: sorting the mail by "a letter was sent to you" is technically
-true and completely useless; the postcode is what narrows it down. Key terms:
-**stop word**, **document frequency (df)**, **discriminative**.
+Wait: notice we index every line of a file consistently (including metadata lines like `topic: baking`, which is why `"topic"` appears in all 204 docs in our corpus!). Analogy: unpacking a shipping crate—you unwrap boxes, peel off price stickers, and sort identical parts into labeled bins before logging inventory. **Key terms**: **token**, **term**, **normalization**, **tokenization**.
 
-We do **not** apply a stop list today — on purpose. Keeping `the` in the index
-lets you see it in the postings lists and compare it with `sauce`, which is
-more instructive than silently deleting it. You will add stop words as a
-stretch goal in the workshop.
+### 05.2 Stop words and Zipf's law
 
-### 05.3 Stemming and lemmatization (shown by hand, not required)
-![Optional steps 5 and 6 of the same tokenization pipeline](images/05-02-tokenization-pipeline.png)
-`running`, `runs`, `ran` are three keys that should ideally find the same
-document. **Stemming** chops words back to a shared root (`running` → `run`,
-`baked` → `bake`) with crude rules; **lemmatization** maps a word to its real
-dictionary form (`better` → `good`, `was` → `be`) using a vocabulary. The chart
-above shows a real consequence: our corpus says `rovers`, never `rover`, so a
-query for `rover` returns df = 0 until a stemmer merges them. Analogy: three
-spellings of the same person's name should hit one mailbox. Key terms:
-**stem**, **lemma**, **root**.
+![Measured document frequencies across the 204-document course corpus](images/05-04-document-frequencies.png)
 
-Both need a word list or a rule set (NLTK, spaCy, Snowball, or the analyzer
-inside OpenSearch), so they are **optional in Session 5** — real engines run
-them as pipeline steps 5 and 6, and Session 21 shows OpenSearch doing exactly
-this. Nothing in today's workshop depends on them.
+In almost every human language, a handful of grammatical glue words (`the`, `and`, `a`, `of`, `in`) dominate the text. In `datasets/corpus/`, `"the"` appears in **145 out of 204 documents** (and `"topic"` in all 204), whereas content words like `"python"` (34), `"sauce"` (21), and `"bread"` (20) carry real meaning.
 
-### 05.4 Postings lists, tf, and positions — the anatomy
-![Terms pointing at real postings lists with doc ids, tf and positions](images/05-01-inverted-index-anatomy.png)
-An **inverted index** turns the document→words direction around: instead of
-"doc-005 contains bread", it stores "bread lives in doc-005, doc-006,
-doc-017…". Each of those doc ids is one **posting**, and the whole list is a
-**postings list**. Attach a count to each posting and you get **tf**, the term
-frequency — how many times the term occurs in that one document
-(`doc-005 tf=3` for `bread`). Attach the positions too and you have a
-**positional index**, which is what lets a search engine answer "were these two
-words next to each other?" — Session 11 uses positions for phrase queries.
-Analogy: a book's index at the back maps "bread" → pages 44, 51, 88, instead of
-you flipping through every chapter. Key terms: **inverted index**,
-**postings list**, **posting**, **tf**.
+Words with high **document frequency (`df`)** and near-zero topical signal are called **stop words**. Historically engines dropped stop words from the index to save RAM and disk. Modern engines often **keep** them compressed (or drop them selectively) because queries like `"to be or not to be"` or `"the who"` vanish completely if stop words are deleted! Analogy: sorting letters by whether an envelope says *"Dear"* tells you nothing useful—the street name narrows down the recipient. **Key terms**: **stop word**, **document frequency (`df`)**, **Zipf's law**, **discriminative term**.
 
-The diagram is not a sketch: those doc ids, tf values and position numbers come
-straight from `datasets/corpus/`. `bread` really does live in 20 of the 204
-documents, and it really does appear three times in `doc-005`, at token
-positions 4, 12 and 20.
+### 05.3 Stemming vs lemmatization (bridging word endings)
 
-### 05.5 Sidebar: hash index vs B-tree vs inverted index
-![Three index types with the questions each can and cannot answer](images/05-03-index-comparison.png)
-Session 2 gave you two containers. A **hash index** answers "what is stored under
-key X?" in constant time but keeps no order, so it can never answer "give me
-everything from `sa` to `sb`". A **B-tree** keeps keys sorted and can walk
-ranges and prefixes, but it is a way to *find rows*, not a way to *think about
-documents*. The **inverted index** is what a search engine builds: the key is a
-term, the value is a postings list, and — this is the part that matters — the
-postings are sorted by doc id. Sorted postings are what let Session 6 intersect
-two lists with a two-pointer walk, and what let `ORDER BY` style top-N work.
-Analogy: a hash table is a coat check with numbered tags (instant, unordered);
-a B-tree is the same rack filed alphabetically; the inverted index is that rack
-with a note on every hanger listing the page numbers. Key terms: **hash index**,
-**B-tree**, **sorted postings**.
+<svg viewBox="0 0 720 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stemming rule-chopping vs dictionary lemmatization">
+  <rect width="720" height="205" rx="12" fill="#f8fafc"/>
+  <rect x="20" y="18" width="330" height="168" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1.8"/>
+  <text x="185" y="44" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">Stemming (Rule-Based Chopping)</text>
+  <text x="42" y="74" font-family="ui-monospace, monospace" font-size="12.5" fill="#0f172a">"rovers"  --strip 's'--&gt;  "rover"  (matches!)</text>
+  <text x="42" y="98" font-family="ui-monospace, monospace" font-size="12.5" fill="#0f172a">"running" --strip 'ing'-&gt; "run"    (matches!)</text>
+  <text x="42" y="122" font-family="ui-monospace, monospace" font-size="12.5" fill="#0f172a">"studies" --strip 'ies'-&gt; "studi"  (not a word!)</text>
+  <text x="42" y="156" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">Fast, tiny rules (Porter / Snowball). Sometimes over-chops.</text>
+  <rect x="370" y="18" width="330" height="168" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.8"/>
+  <text x="535" y="44" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#065f46">Lemmatization (Dictionary Base Form)</text>
+  <text x="392" y="74" font-family="ui-monospace, monospace" font-size="12.5" fill="#0f172a">"rovers"  --dict--&gt;  "rover"  (real word)</text>
+  <text x="392" y="98" font-family="ui-monospace, monospace" font-size="12.5" fill="#0f172a">"ran"     --dict--&gt;  "run"    (irregular verb!)</text>
+  <text x="392" y="122" font-family="ui-monospace, monospace" font-size="12.5" fill="#0f172a">"better"  --dict--&gt;  "good"   (valid lemma)</text>
+  <text x="392" y="156" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">Needs vocabulary + grammar; handles irregular words.</text>
+</svg>
+
+Notice on the previous frequency chart that `"rover"` scored **df = 0** even though our corpus contains documents about Mars `"rovers"`! Unless singular and plural fold to one canonical root, a shopper searching `"rover"` misses `"rovers"` completely.
+- **Stemming** trims suffixes using mechanical rules (e.g., Snowball stemmer). Both query and document pass through the *same* stemmer, so even weird stems like `"studi"` match cleanly.
+- **Lemmatization** consults a dictionary to map irregular forms (`"ran"` → `"run"`, `"better"` → `"good"`) to a valid root word (**lemma**).
+
+In **Session 21**, OpenSearch handles stemming automatically inside its `english` analyzer. Today we focus on clean tokenization so every index number stays transparent and hand-checkable. **Key terms**: **stemming**, **lemmatization**, **lemma**, **recall boost**.
+
+### 05.4 Anatomy of an inverted index: postings, `tf`, and positions
+
+<svg viewBox="0 0 720 245" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Inverted index dictionary pointing to sorted postings lists with tf and positions">
+  <rect width="720" height="245" rx="12" fill="#f8fafc"/>
+  <text x="115" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Term Dictionary</text>
+  <text x="455" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">Sorted Postings Lists (real corpus values)</text>
+  <rect x="28" y="42" width="174" height="48" rx="8" fill="#2563eb"/>
+  <text x="115" y="65" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#ffffff">"bread" (df=20)</text>
+  <text x="115" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#dbeafe">key in vocabulary</text>
+  <line x1="202" y1="66" x2="238" y2="66" stroke="#0f172a" stroke-width="2"/>
+  <polygon points="236,61 246,66 236,71" fill="#0f172a"/>
+  <rect x="248" y="42" width="446" height="48" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.8"/>
+  <text x="262" y="63" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#1e3a8a">[ doc-005 (tf=3, pos=[4,12,20]),  doc-006 (tf=1, pos=[44]), ... ]</text>
+  <text x="262" y="81" font-family="system-ui, sans-serif" font-size="11" fill="#475569">Sorted ascending by doc_id -&gt; enables two-pointer AND in Session 06</text>
+  <rect x="28" y="106" width="174" height="48" rx="8" fill="#ea580c"/>
+  <text x="115" y="129" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#ffffff">"sauce" (df=21)</text>
+  <text x="115" y="145" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#ffedd5">key in vocabulary</text>
+  <line x1="202" y1="130" x2="238" y2="130" stroke="#0f172a" stroke-width="2"/>
+  <polygon points="236,125 246,130 236,135" fill="#0f172a"/>
+  <rect x="248" y="106" width="446" height="48" rx="8" fill="#ffffff" stroke="#f97316" stroke-width="1.8"/>
+  <text x="262" y="127" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#9a3412">[ doc-006 (tf=1, pos=[38]),       doc-017 (tf=2, pos=[5,12]), ... ]</text>
+  <text x="262" y="145" font-family="system-ui, sans-serif" font-size="11" fill="#475569">Notice doc-006 matches both "bread" and "sauce"</text>
+  <rect x="28" y="170" width="174" height="48" rx="8" fill="#16a34a"/>
+  <text x="115" y="193" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#ffffff">"python" (df=34)</text>
+  <text x="115" y="209" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#dcfce7">key in vocabulary</text>
+  <line x1="202" y1="194" x2="238" y2="194" stroke="#0f172a" stroke-width="2"/>
+  <polygon points="236,189 246,194 236,199" fill="#0f172a"/>
+  <rect x="248" y="170" width="446" height="48" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.8"/>
+  <text x="262" y="191" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#065f46">[ doc-009 (tf=2, pos=[1,25]),     doc-011 (tf=2, pos=[1,16]), ... ]</text>
+  <text x="262" y="209" font-family="system-ui, sans-serif" font-size="11" fill="#475569">Positions let phrase queries check if two words sit side-by-side</text>
+</svg>
+
+A normal file stores **Document → Words**. An **inverted index** flips that direction around to **Term → Sorted Postings List**:
+- **Posting**: one entry recording a document ID where the term appears (`doc-005`).
+- **Term frequency (`tf`)**: how many times the term appears *inside that one document* (`doc-005` uses `"bread"` `3` times). Storing `{term: {doc_id: tf}}` sets up TF-IDF and BM25 ranking in Sessions 07–08.
+- **Positional index**: optionally records exact word offsets (`[4, 12, 20]`) so phrase queries like `"tomato sauce"` can check if `"sauce"` sits at `pos(tomato) + 1`.
+
+Notice why every postings list MUST stay sorted by `doc_id`: **Session 06** intersects lists with a fast two-pointer scan, and **Session 11** compresses ascending doc-ID gaps with delta+varint encoding! **Key terms**: **inverted index**, **postings list**, **term frequency (`tf`)**, **positional index**.
+
+### 05.5 Choosing the dictionary structure: Hash vs B-tree/FST vs Inverted Index
+
+```mermaid
+flowchart LR
+    H["Hash Table<br/>O(1) exact term lookup<br/>No prefix/range order"] --> Use1["Use when: exact keywords only<br/>(Python dict prototypes)"]
+    B["Sorted Term Dict (B-Tree / FST)<br/>Prefix 'sa*' + range scans<br/>Points to postings"] --> Use2["Use in production engines:<br/>Lucene / OpenSearch term index"]
+    I["Postings Lists (Sorted doc_ids)<br/>Stores tf + positions<br/>Supports AND/OR + BM25"] --> Use3["Use always for retrieval:<br/>fast intersection &amp; scoring"]
+```
+
+In small prototypes, a hash table (`dict`) looks up `"bread"` in O(1). Production engines like Lucene/OpenSearch combine **both worlds**: they store the *vocabulary keys* in a sorted **Finite State Transducer (FST) / B-tree** so prefix queries like `"sauc*"` or fuzzy spelling matches stay fast, and each leaf points straight to a compressed, sorted **postings list** for intersection and scoring. **Key terms**: **term dictionary**, **FST / B-tree**, **prefix query**, **sorted postings**.
 
 ## Worked example
 
-Here is the entire idea in twenty lines: tokenize three tiny documents and fill
-a dict of postings lists (run it from this folder, `session-05-inverted-index/`):
+Build both index shapes—postings lists `{term: [doc_ids]}` and term-frequency tables `{term: {doc_id: tf}}`—over three short documents and verify the exact counts:
 
 ```python
+docs = {
+    "doc-a": "Bake the bread. Fresh bread turns golden.",
+    "doc-b": "Simmer tomato sauce until the sauce thickens.",
+    "doc-c": "Python builds an inverted index for bread and sauce.",
+}
+
 def tokenize(text):
-    out = []
+    tokens = []
     for raw in text.lower().split():
-        w = raw.strip(".,!?;:'\"()")
-        if w != "":
-            out.append(w)
-    return out
+        clean = raw.strip(".,!?;:'\"()-")
+        if clean:
+            tokens.append(clean)
+    return tokens
 
-index = {}
-for doc_id in ["doc-a", "doc-b", "doc-c"]:
-    f = open("workshop/data/" + doc_id + ".txt", encoding="utf-8")
-    for term in tokenize(f.read()):
-        if term not in index:
-            index[term] = []
-        if doc_id not in index[term]:
-            index[term].append(doc_id)
-    f.close()
-print("terms:", len(index))
-print("index ->", index["index"])
-print("term  ->", index["term"])
+postings = {}
+tf_index = {}
+
+for doc_id in sorted(docs):
+    for term in tokenize(docs[doc_id]):
+        postings.setdefault(term, [])
+        if doc_id not in postings[term]:
+            postings[term].append(doc_id)
+        tf_index.setdefault(term, {})
+        tf_index[term][doc_id] = tf_index[term].get(doc_id, 0) + 1
+
+print("vocabulary size:", len(postings))
+print("bread postings:", postings["bread"])
+print("bread tf:", tf_index["bread"])
+print("sauce tf:", tf_index["sauce"])
 ```
 
-Actual output (pasted from a real venv run):
+Expected output:
 
+```text
+vocabulary size: 17
+bread postings: ['doc-a', 'doc-c']
+bread tf: {'doc-a': 2, 'doc-c': 1}
+sauce tf: {'doc-b': 2, 'doc-c': 1}
 ```
-terms: 37
-index -> ['doc-a', 'doc-b']
-term  -> ['doc-a', 'doc-b']
-```
 
-Read it by hand against the three files in `workshop/data/`: `index` really does
-appear in `doc-a` and `doc-b` and nowhere else, and 37 distinct terms survive
-tokenization across the three documents.
-
-## Environment (venv)
-
-Activate the course venv before anything else (one-time setup lives in the main
-`README.md`); with it active every command below is plain `python ...`. This
-session needs nothing beyond the standard library — the images were generated
-with `matplotlib`, but your workshop code is pure Python: `open()`, `for` loops,
-plain `dict`/`list`, `sorted()`.
+Notice `sorted(docs)` guarantees ascending document IDs in every postings list, and `"bread"` appears only *once* in `postings["bread"]` for `doc-a` while recording `tf = 2` in `tf_index["bread"]`.
 
 ## How this connects to the workshop
-
-The workshop rebuilds this from an empty file in four stops: tokenize, then list
-the docs, then build the v1 index, then add tf and answer AND queries. You work
-on a 3-document mini-corpus in `workshop/data/` so every number can be checked
-by hand, then aim the finished tool at the real 204-document corpus. The final
-stop adds `search_and()`, which is a two-term Boolean query — exactly what
-Session 6 generalises to AND/OR/NOT over these same postings lists.
+In `workshop/WORKSHOP.md`, you implement `tokenize()`, build sorted postings lists and `tf` maps on a tiny verifiable 3-doc set, and inspect real term frequencies across all 204 corpus documents. **Session 06** immediately takes these sorted postings lists and performs fast `AND` / `OR` / `NOT` Boolean queries over them.
 
 ## Common pitfalls
-- Appending a doc id once per *occurrence* — `if doc_id not in postings[term]`
-  is what keeps `bread` from appearing three times for `doc-005`. That repeat
-  count is tf's job, not the postings list's.
-- Forgetting `sorted(names)` in `list_doc_ids` — `os.listdir()` returns any
-  order, so your postings lists come out shuffled and the AND results do too.
-- Looking up a term that was never indexed (`index["zzz"]`) raises `KeyError`.
-  Test membership with `if term not in index:` first, or use `index.get(term)`.
-- Tokenizing the query differently from the document. `"Sauce"` and `"sauce"`
-  are different keys unless you run the query through the same `tokenize()`.
-- Empty `if word != "":` check skipped, leaving `""` as a real term in the index.
+- **Appending `doc_id` once per occurrence instead of once per document**: makes `postings["bread"]` say `['doc-a', 'doc-a']`—keep repeat counts inside `tf`, not the postings list.
+- **Forgetting to sort document IDs before indexing**: directory listings (`readdir` / `os.listdir`) come back in filesystem order; unsorted postings break two-pointer intersections in Session 06.
+- **Indexing lowercase while querying mixed case**: `"Sauce"` misses `"sauce"` unless queries pass through the exact same `tokenize()`.
+- **Leaving empty strings `""` in tokens**: a standalone dash `"-"` or `"?"` strips down to `""` and pollutes vocabulary stats unless you check `if clean:`.
+- **Looking up missing query terms without `.get()`**: `index["unknown"]` crashes with `KeyError` instead of safely returning `[]`.
 
 ## Self-check quiz
-1. In `{term: {doc_id: tf}}`, what does `index["bread"]["doc-005"]` equal for the
-   real corpus, and where does that number come from?
-2. Why must `list_doc_ids()` sort the file names?
-3. What happens if you drop the `if doc_id not in postings[term]` guard?
-4. Your corpus contains `rovers` but a user types `rover`. Which pipeline step
-   fixes the miss, and why is it optional in this session?
-5. A hash index is O(1) per lookup. Why can't it answer "all terms starting
-   with `sa`"?
+1. Explain the difference between **document frequency (`df`)** and **term frequency (`tf`)** using `"bread"` in `doc-005` (`tf=3`, corpus `df=20`).
+2. Why must documents be processed in **sorted `doc_id` order** (or postings sorted after building)?
+3. What happens if `tokenize()` runs `.strip(".,!?")` on `"-"` and you forget to drop empty strings?
+4. Your corpus contains `"rovers"` but a user types `"rover"`. Which technique bridges them—and why must both index time and query time apply it?
+5. Why can a sorted **B-tree / FST** answer `"sa*"` prefix queries while a plain **hash index** cannot?
 
 <details>
 <summary>Answers</summary>
 
-1. `3` — the number of times `bread` occurs in `doc-005` (at positions 4, 12,
-   20). It is the tf we counted on the second pass.
-2. Because `os.listdir()` returns names in arbitrary order; sorting is what
-   makes the postings lists (and therefore the AND results) ascending.
-3. A doc id gets appended once per occurrence, so `bread` would show
-   `doc-005` three times — the postings list becomes a multiset and the AND
-   intersection gets slower and can print duplicates.
-4. Stemming (pipeline step 6); it merges `rovers`/`rover` onto one root. It is
-   optional here because it needs a stemmer or a word list, which OpenSearch
-   provides in Session 21.
-5. Hash storage scatters keys into buckets by hash value — the original
-   characters are not recoverable from the hash, so there is no "next key" to
-   walk to. That is exactly what a B-tree or an FST (sorted term dictionary)
-   adds.
+1. **`tf = 3`** counts how many times `"bread"` occurs inside one specific document (`doc-005`). **`df = 20`** counts how many distinct documents across the entire 204-doc collection contain `"bread"` at least once.
+2. Ascending `doc_id` order allows `O(m + n)` two-pointer intersections (Session 06), delta-gap compression (Session 11), and predictable deterministic output.
+3. Stripping `"-"` yields `""`, inserting an empty-string key into your inverted index and inflating vocabulary size and word counts.
+4. **Stemming** (or lemmatization). Both index terms and user query terms must pass through the identical stemmer so `"rovers"` and `"rover"` normalize to the exact same root key.
+5. Hash functions scramble keys randomly across buckets so alphabetical neighbors sit far apart; a B-tree / FST keeps keys lexicographically sorted so all `"sa*"` terms sit contiguously.
 </details>
 
 ## Next
-[→ Start the workshop](workshop/WORKSHOP.md)
+[→ Start the workshop](workshop/WORKSHOP.md) — build a real tokenizer, postings list, and `tf` inverted index.

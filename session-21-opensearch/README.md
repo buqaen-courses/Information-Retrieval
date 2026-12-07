@@ -67,7 +67,6 @@ Analogy: `text` puts words through a grinder so `"Running Shoes!"` matches `"run
   <line x1="154" y1="112" x2="215" y2="135" stroke="#0284C7" stroke-width="2"/>
   <text x="184" y="140" text-anchor="middle" font-family="monospace" font-size="11" fill="#0369A1">alog → p9</text>
   <text x="172" y="158" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#475569">Shares prefixes &amp; fits term index in RAM</text>
-
   <rect x="355" y="20" width="305" height="145" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="507" y="44" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#065F46">BKD Tree: Fast Numeric Ranges</text>
   <rect x="442" y="60" width="130" height="24" rx="4" fill="#ECFDF5" stroke="#059669"/>

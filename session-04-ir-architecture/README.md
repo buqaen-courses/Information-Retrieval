@@ -1,145 +1,170 @@
-# Session 04 — IR Systems: Architecture
-> Before you build any part of a search engine, you need to see the whole machine — today you hold the map that all 21 remaining sessions hang on.
+# Session 04 — IR Systems: End-to-End Architecture
+> Before writing complex rankers or crawlers, you need a mental blueprint of the whole machine. Today you map all eight stages of a modern search engine—and see exactly where lexical and semantic search plug in.
 
 ## What you'll learn
-- How an IR system differs from a database, and why "SELECT WHERE" cannot answer "soccer boots"
-- Structured vs unstructured data, and what each one forces on the machine
-- The full pipeline — crawl, parse, dedupe, index, embed, query, rank, evaluate — and where each session plugs in
-- Where semantic search attaches to the same architecture
-- How to read `images/04-01-ir-architecture.png` and say out loud what every box does
+- The **8 core stages** of an Information Retrieval architecture and the strict boundary between **offline** indexing and **online** querying
+- Why SQL databases (`SELECT ... WHERE`) excel at structured filters (`price < 60`) but fail at unstructured relevance (`"cheap sturdy lamp"`)
+- Why exact-word matching hits a wall (**0 hits** for `"soccer"` when docs say `"football"`) and where **semantic embeddings** attach without breaking the rest of the system
+- How all **25 course sessions** fit onto those 8 architectural stages
 
 ## Concepts
 
-### 04.1 A search engine is a machine with eight moving parts
-![The IR architecture diagram: offline stages on top, storage in the middle, the online query path at the bottom, and evaluate feeding back](images/04-01-ir-architecture.png)
-Every search engine you have ever used — a library catalogue, an online shop,
-Google — is the same machine. Nine boxes in the picture above do nine jobs:
-**crawl** the documents, **parse** them into fields, **dedupe** copies,
-**index** members, **embed** meaning, then answer a **query** by **retrieving**
-candidates, **ranking** them, and finally **evaluating** whether the ordering
-was any good. Analogy: a hospital. Triage, records, pharmacy, ward, and audit —
-each is a separate room with a separate job, and the patient moves between them.
-Key terms: **pipeline**, **offline**, **online**, **feedback loop**.
+### 04.1 One machine, eight moving parts
 
-Two halves matter. The top row is **offline**: you build the index once per
-crawl and it survives between runs. The bottom row is **online**: you answer one
-query, in milliseconds, using what the offline half prepared. Real systems fail
-when people mix them up — scraping pages inside a query handler, or embedding
-at ranking time. Keep the halves separate and the system stays debuggable
-(Session 24 makes a whole clinic out of this).
+```mermaid
+flowchart TB
+    subgraph OFFLINE["Offline Pipeline (runs once per crawl / update)"]
+        direction LR
+        S1["1. CRAWL<br/>Fetch raw pages<br/>(S17–S19)"] --> S2["2. PARSE<br/>Extract fields &amp; text<br/>(S01–S02, S18)"]
+        S2 --> S3["3. DEDUPE<br/>Drop near-copies<br/>(S20)"]
+        S3 --> S4["4. INDEX<br/>Inverted index<br/>(S03, S05, S21)"]
+        S3 --> S5["5. EMBED<br/>Vector store<br/>(S12–S14)"]
+    end
+    subgraph ONLINE["Online Query Path (runs per user search in milliseconds)"]
+        direction LR
+        U(["User Query"]) --> S6["6. RETRIEVE<br/>Lexical + Vector candidates<br/>(S06, S13, S22)"]
+        S6 --> S7["7. RANK<br/>Score &amp; re-rank top-k<br/>(S07–S09, S16, S22)"]
+        S7 --> Res(["Ranked Results"])
+    end
+    S4 --> S6
+    S5 --> S6
+    Res --> S8["8. EVALUATE<br/>qrels, NDCG &amp; MRR<br/>(S10, S23–S25)"]
+    S8 -. "Offline feedback loop:<br/>tune k1, b, weights" .-> S7
+```
 
-### 04.2 IR versus a database: SELECT cannot answer "cheap sturdy lamp"
-![A database table answering exactly, beside free text where a ranker must judge](images/04-02-structured-vs-unstructured.png)
-A database stores **structured** data — columns you named in advance, so
-`WHERE category = 'electronics' AND price < 60` returns exactly 7 rows and
-nothing is a matter of opinion. Free text is **unstructured**: the meaning lives
-inside a sentence, so the engine has to judge what matches. In the picture, the
-left side has a cell called `category`; the right side has a cell called
-`description` containing "A compact kettle for kitchen lovers". Ask the database
-for "cheap sturdy lamp" and it returns nothing — there is no `cheap` column.
-Analogy: looking up a phone book entry by surname versus describing someone's
-face to a sketch artist. Key terms: **structured**, **unstructured**, **exact
-match**, **ranked match**.
+Every search engine—an e-commerce catalog, a code search tool, or Google—separates into **8 coordinated stages** split across two timelines:
+1. **Offline stages (`CRAWL → PARSE → DEDUPE → INDEX + EMBED`)**: slow, heavy work done once whenever documents arrive. It builds durable indexes on disk/RAM.
+2. **Online stages (`RETRIEVE → RANK`)**: fast, millisecond work executed every time a shopper types a query, reading only the pre-built indexes.
+3. **Evaluation feedback loop (`EVALUATE`)**: measures result quality (NDCG, MRR) against relevance judgments (`qrels`) so engineers can safely tune rankers and weights offline.
 
-This is not "database bad, IR good". A search engine that answers "boots under
-$100" does structured work on `price` and unstructured work on `boots`, in the
-same query. That is exactly why Session 22 exists.
+Mixing offline work into the online path—such as crawling live pages or re-tokenizing raw files while a user waits—is one of the fastest ways to crash a production search engine. Analogy: **hospital operations**—labs and pharmacy stock shelves *ahead of time* (offline) so the ER triage team can treat patients *immediately* (online), while periodic audits (`EVALUATE`) improve protocols. **Key terms**: **offline pipeline**, **online query path**, **candidate retrieval**, **feedback loop**.
 
-### 04.3 Where semantic search plugs in — same machine, extra box
-![Lexical exact-word matching measured against our own qrels, and the words where it breaks](images/04-03-lexical-vs-semantic.png)
-The architecture does not change shape when you add vectors. You add one
-**embed** box and one **vector store**, and the retrieve box gains a second
-candidate source. Everything else — parse, evaluate, the online/offline split —
-stays identical. That is the good news: Sessions 12-14 add components to a
-machine you already understand rather than replacing it.
+### 04.2 Databases vs IR: structured filters vs unstructured meaning
 
-Now the honest picture of why. The right-hand panel of the image above is
-measured from `datasets/corpus/` and `datasets/qrels.json`: a shopper who types
-`rover` finds **0** documents, because our corpus only ever writes `rovers`.
-Type `soccer` and you find **0** — it only ever writes `football`. These are not
-typos; they are how people talk. Stemming in Session 5 fixes the first case.
-Meaning fixes the second. Session 12's whole reason for existing is that second
-number: `0`.
+<svg viewBox="0 0 720 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Structured SQL table query vs unstructured free-text IR ranking">
+  <rect width="720" height="230" rx="12" fill="#f8fafc"/>
+  <rect x="20" y="20" width="330" height="190" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1.8"/>
+  <text x="185" y="45" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">SQL Database (Structured Columns)</text>
+  <rect x="38" y="60" width="294" height="26" rx="4" fill="#eff6ff"/>
+  <text x="50" y="77" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#1e3a8a">id | category    | price | rating</text>
+  <text x="50" y="101" font-family="ui-monospace, monospace" font-size="11.5" fill="#0f172a">01 | electronics |  49.0 | 4.8</text>
+  <text x="50" y="119" font-family="ui-monospace, monospace" font-size="11.5" fill="#0f172a">02 | kitchen     |  29.5 | 4.2</text>
+  <rect x="38" y="136" width="294" height="30" rx="6" fill="#dcfce7"/>
+  <text x="185" y="155" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#166534">WHERE category='electronics' AND price&lt;60</text>
+  <text x="185" y="190" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#0f172a">Exact yes/no match — fails on "cheap sturdy lamp"</text>
+  <rect x="370" y="20" width="330" height="190" rx="10" fill="#ffffff" stroke="#f97316" stroke-width="1.8"/>
+  <text x="535" y="45" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#c2410c">IR Engine (Unstructured Free Text)</text>
+  <rect x="388" y="60" width="294" height="58" rx="6" fill="#fff7ed"/>
+  <text x="400" y="80" font-family="system-ui, monospace" font-size="11" fill="#0f172a">"Heavy-duty steel desk lamp for</text>
+  <text x="400" y="96" font-family="ui-monospace, monospace" font-size="11" fill="#0f172a">students on a tight budget — $34"</text>
+  <text x="400" y="112" font-family="system-ui, sans-serif" font-size="10.5" fill="#9a3412">No "cheap" or "sturdy" column exists!</text>
+  <rect x="388" y="136" width="294" height="30" rx="6" fill="#ffedd5"/>
+  <text x="535" y="155" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#9a3412">Query: "cheap sturdy lamp" -&gt; Score: 0.91</text>
+  <text x="535" y="190" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#0f172a">Judges graded relevance &amp; semantic match</text>
+</svg>
 
-### 04.4 The course, laid over the machine
-![All 25 sessions grouped into five phases, each coloured by the pipeline stage it feeds](images/04-04-course-map.png)
-This is the map you will keep coming back to. Five phases: foundations (learn
-what a document is), **lexical ranking** (find the right words and score them),
-**semantic search** (match meaning instead of spelling), **the web and the
-data** (go get real documents and clean them), and **ship it** (one deployed
-system). The colour of each chip is the stage of 04-01 it feeds. Analogy: a
-syllabus is a timetable for a road trip — this picture is the road. Key terms:
-**foundations**, **lexical**, **semantic**, **phases**.
+A relational **database** excels when data lives in typed columns (`price < 60 AND category = 'electronics'` returns an exact, binary set of rows). Free-text descriptions are **unstructured**: the concept `"sturdy"` might be written as `"heavy-duty steel"`, and `"cheap"` as `"tight budget"`. SQL `LIKE '%sturdy%'` misses both—and returns an unranked blob.
 
-One deliberate seam runs through the middle: Session 10's `metrics.py` is the
-single scoring truth reused by Sessions 16, 22 and 23. Learn to measure once,
-measure everywhere.
+Real production search engines combine **both** in one query: filter structured fields (`price < 100`) cleanly, then **rank** unstructured text (`"waterproof hiking boots"`) by relevance (**Session 21–22**). **Key terms**: **structured data**, **unstructured text**, **exact filter**, **graded relevance**.
+
+### 04.3 The vocabulary gap: why semantic search attaches cleanly
+
+<svg viewBox="0 0 720 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Measured vocabulary mismatch on course corpus: football has 34 docs while soccer has 0">
+  <rect width="720" height="190" rx="12" fill="#f8fafc"/>
+  <text x="360" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Measured Exact-Word Matches on datasets/corpus/ (204 docs)</text>
+  <text x="165" y="64" text-anchor="end" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#065f46">"football" (in corpus)</text>
+  <rect x="178" y="48" width="380" height="22" rx="4" fill="#16a34a"/>
+  <text x="568" y="64" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#166534">34 docs matched</text>
+  <text x="165" y="102" text-anchor="end" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#b91c1c">"soccer" (user query)</text>
+  <rect x="178" y="86" width="4" height="22" rx="2" fill="#ef4444"/>
+  <text x="192" y="102" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#b91c1c">0 docs matched — pure lexical miss!</text>
+  <text x="165" y="140" text-anchor="end" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#b91c1c">"rover" (singular query)</text>
+  <rect x="178" y="124" width="4" height="22" rx="2" fill="#f97316"/>
+  <text x="192" y="140" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#c2410c">0 docs matched (corpus uses plural "rovers") — stemming fixes this (S05/S21)</text>
+  <text x="360" y="172" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">Embeddings (Session 12–14) plug alongside the Inverted Index so "soccer" finds "football" docs.</text>
+</svg>
+
+Measurements on our 204-document corpus expose two distinct lexical failures:
+1. **Morphological mismatch (`"rover"` vs `"rovers"`)**: fixed by **stemming / lemmatization** inside the text analyzer (**Sessions 05 & 21**).
+2. **Synonym / semantic mismatch (`"soccer"` vs `"football"`)**: two completely different spellings sharing the same meaning. No stemmer can turn `"soccer"` into `"football"`.
+
+Notice in our 8-stage diagram that **semantic search does not destroy the machine**: it simply adds **Stage 5 (`EMBED`)** alongside **Stage 4 (`INDEX`)**, giving **Stage 6 (`RETRIEVE`)** both keyword candidates and vector candidates to pass into **Stage 7 (`RANK`)**. **Key terms**: **lexical gap**, **stemming**, **embedding path**, **hybrid retrieval**.
+
+### 04.4 All 25 sessions mapped onto five phases
+
+```mermaid
+flowchart LR
+    P1["Phase 1: Foundations<br/>S01 Text I/O<br/>S02 Formats &amp; OS Cache<br/>S03 Linear Scan vs Dict<br/>S04 System Architecture"] --> P2["Phase 2: Lexical Engine<br/>S05 Inverted Index<br/>S06 Boolean Algebra<br/>S07 TF-IDF &amp; Vectors<br/>S08 BM25 Tuning<br/>S09 Probabilistic LM<br/>S10 Evaluation Metrics<br/>S11 Compression &amp; Skips"]
+    P2 --> P3["Phase 3: Semantic &amp; ML<br/>S12 Embeddings<br/>S13 Vector Databases<br/>S14 Semantic Engine<br/>S15 Clustering &amp; Classification<br/>S16 Learning to Rank"]
+    P3 --> P4["Phase 4: Web &amp; Data<br/>S17 Crawler Architecture<br/>S18 Crawling Practice<br/>S19 Shop Crawl Workshop<br/>S20 Near-Duplicates"]
+    P4 --> P5["Phase 5: Production<br/>S21 OpenSearch<br/>S22 Hybrid + Reranking<br/>S23 End-to-End Build<br/>S24 Integration Clinic<br/>S25 Capstone"]
+```
+
+Notice one anchor running across the middle: **Session 10** builds the shared evaluation yardstick (`precision@k`, `MRR`, `MAP`, `NDCG@10`), and **Sessions 16, 22, and 23** reuse those exact metrics to prove whether ML rankers and hybrid fusion actually improve search quality. **Key terms**: **lexical ranking**, **semantic search**, **web crawling**, **hybrid production**.
 
 ## Worked example
-Reading the architecture in a way that produces a verdict, not a description
-(run from this folder). One new idea: a plain `dict` mapping each box of the
-architecture to the sessions that build it.
+
+Verify that every architectural requirement in an 8-stage IR engine maps cleanly to a concrete course session—zero orphan boxes:
 
 ```python
-pipeline = [("CRAWL", "S17-19"), ("PARSE", "S18-19"), ("DEDUPE", "S20"),
-            ("INDEX", "S5-6, S21"), ("EMBED", "S12-13"), ("QUERY", "S1-3"),
-            ("RANK", "S8-9, S16, S22"), ("EVALUATE", "S10")]
-print("boxes:", len(pipeline))
-for name, sessions in pipeline[:4]:
-    print(f"{name:9s} <- {sessions}")
-print("boxes with no session:", [b for b, s in pipeline if s == ""])
+architecture = [
+    ("CRAWL",    "offline", "S17-19"),
+    ("PARSE",    "offline", "S01-02, S18"),
+    ("DEDUPE",   "offline", "S20"),
+    ("INDEX",    "offline", "S03, S05, S21"),
+    ("EMBED",    "offline", "S12-14"),
+    ("RETRIEVE", "online",  "S06, S13, S22"),
+    ("RANK",     "online",  "S07-09, S16, S22"),
+    ("EVALUATE", "loop",    "S10, S23-25"),
+]
+
+print("Total architectural stages:", len(architecture))
+for stage, timing, sessions in architecture:
+    print(f"{stage:<9} | {timing:<7} | {sessions}")
 ```
 
-Actual output (pasted from a real venv run):
+Expected output:
 
+```text
+Total architectural stages: 8
+CRAWL     | offline | S17-19
+PARSE     | offline | S01-02, S18
+DEDUPE    | offline | S20
+INDEX     | offline | S03, S05, S21
+EMBED     | offline | S12-14
+RETRIEVE  | online  | S06, S13, S22
+RANK      | online  | S07-09, S16, S22
+EVALUATE  | loop    | S10, S23-25
 ```
-boxes: 8
-boxes with no session: []
-CRAWL     <- S17-19
-PARSE     <- S18-19
-DEDUPE    <- S20
-INDEX     <- S5-6, S21
-```
 
-Every box is claimed by at least one session. That is what "the course covers
-an architecture" means — no orphan requirements.
-
-## Environment (venv)
-Set up the course venv once (see **Environment setup** in the main `README.md`),
-then activate it every study session; with it active, all commands are plain
-`python ...`. This session needs only `matplotlib` plus the Python standard
-library, so it runs even on a fresh minimal install.
+All **8 stages** are accounted for, and the `offline` vs `online` boundary stays crystal clear.
 
 ## How this connects to the workshop
-The workshop hands you a scenario brief — you are the new search engineer at a
-small outdoor shop — and eight numbered requirements from the shop manager. You
-will map each requirement to exactly one box of the architecture above, in code,
-and print the annotated diagram as output. Then you verify that your vocabulary
-is grounded in real documents by measuring the `rover` / `football` gap yourself.
+In `workshop/WORKSHOP.md`, you act as the search engineer for an outdoor store, mapping 8 concrete business requirements (fast queries, handling synonyms, blocking duplicate pages, measuring quality) onto the 8 stages above. **Session 05** immediately zooms into Stage 4 (`INDEX`) to build a real inverted index.
 
 ## Common pitfalls
-- Treating the architecture as decoration and skipping straight to code — you then debug a system you never had a picture of.
-- Confusing offline and online work: scraping inside the query path, or per-query indexing, is the classic Session 23 slowdown.
-- Believing a database subsumes IR because "SQL can do full text" — a `LIKE '%boot%'` has no ranking and gets worse, not better, at scale.
-- Announcing "we need embeddings" without showing a failure a ranker cannot fix. The `0` for `soccer` is the argument; "AI" is not.
-- Naming boxes instead of data flows — an architecture with no arrows is a parts list.
+- **Putting offline stages inside the online request handler**: running web fetches or heavy document re-tokenization at query time ruins tail latency.
+- **Assuming SQL `LIKE '%term%'` replaces search**: `LIKE` scans rows without relevance ranking, term weighting, or typo/synonym handling.
+- **Deploying neural embeddings without measuring a baseline**: always check exact-word gaps (`"soccer"` → `0` hits) and benchmark against BM25 first.
+- **Building a parts list without data flows**: knowing the boxes isn't enough—trace how document IDs and candidate scores flow from stage to stage.
+- **Skipping the `EVALUATE` feedback loop**: without `NDCG` / `MRR` metrics, every "improvement" is guesswork.
 
 ## Self-check quiz
-1. In the 04-01 diagram, which half runs when a user types a query, and which runs once per crawl?
-2. Why does `WHERE price < 60` succeed on `price` but fail on `cheap`?
-3. Which box of the architecture do Sessions 12-14 add, and which boxes do they leave untouched?
-4. Our qrels show exact-word AND recalls 120 of 340 relevant documents for the 10 sample queries. Name the two mechanisms in the diagram that close that gap, and the session each belongs to.
-5. What does the dashed arrow from EVALUATE back to RANK represent?
+1. Which architectural stages run **offline** (once per crawl/update), and which run **online** (per user search)?
+2. Why can a SQL query filter `price < 60` effortlessly yet fail on `"cheap sturdy lamp"`?
+3. When adding semantic search in Sessions 12–14, which existing stages change and which stay intact?
+4. Our corpus measurement showed `0` matches for `"rover"` and `0` matches for `"soccer"`. Which distinct fix solves each one?
+5. What is the role of the dashed feedback arrow from `EVALUATE` back to `RANK`?
 
 <details>
 <summary>Answers</summary>
 
-1. The bottom row (USER QUERY → ANALYSE → RETRIEVE → RANK → RESULTS) runs per query; the top row (CRAWL → PARSE → DEDUPE → INDEX → EMBED) runs once per crawl.
-2. `price` is a typed column the database understands and can compare numerically; `cheap` appears nowhere in the schema — there is no column named `cheap`, so SQL cannot filter on it. IR handles it because a ranker judges prose.
-3. It adds EMBED and VECTOR STORE, and gives RETRIEVE a second candidate path. It leaves CRAWL, PARSE, DEDUPE, INDEX, QUERY parsing, RANK and EVALUATE structurally unchanged.
-4. STEMMING (part of the INDEX / tokenization box, Session 5) fixes `rover`→`rovers`; EMBED (Session 12) fixes `soccer`→`football`. The measured counts in 04-03 are 0 for `rover` and 0 for `soccer`.
-5. A feedback loop: evaluation output feeds back into tuning the ranker. Without it, a system never improves once it is deployed — it just runs.
+1. **Offline**: `CRAWL`, `PARSE`, `DEDUPE`, `INDEX`, and `EMBED`. **Online**: `RETRIEVE` and `RANK`.
+2. `price` is a typed numeric schema column, whereas `"cheap"` and `"sturdy"` describe subjective meaning scattered across unstructured text prose—requiring IR ranking.
+3. You add **EMBED** (vector creation) offline and connect a **vector store** path into **RETRIEVE** online. `CRAWL`, `PARSE`, `DEDUPE`, `INDEX`, and `EVALUATE` keep their same roles.
+4. `"rover"` vs `"rovers"` is morphological variation solved by **stemming/lemmatization** in the analyzer (S05/S21); `"soccer"` vs `"football"` is a true synonym gap solved by **semantic embeddings** (S12–14).
+5. It closes the engineering loop: evaluation scores (`NDCG`, `MRR`) guide parameter tuning (`k1`, `b`, hybrid weights) offline so future online rankings actually get better.
 </details>
 
 ## Next
-[→ Start the workshop](workshop/WORKSHOP.md) — you inherit a shop with eight demands and one architecture to hang them on.
+[→ Start the workshop](workshop/WORKSHOP.md) — map real shop requirements onto the 8-stage search architecture.

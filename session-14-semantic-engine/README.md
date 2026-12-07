@@ -66,7 +66,6 @@ Analogy: post-filtering is calling the 5 fastest runners in a school and then di
   <rect x="215" y="25" width="160" height="52" rx="8" fill="#E0F2FE" stroke="#0284C7"/>
   <text x="295" y="48" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#0369A1">Return [] cleanly</text>
   <text x="295" y="65" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0C4A6E">No wasted model call</text>
-
   <rect x="20" y="105" width="145" height="56" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="92" y="128" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#0F172A">Missing / Bad Vector</text>
   <text x="92" y="146" text-anchor="middle" font-family="monospace" font-size="11" fill="#475569">vec is None or norm=0</text>
@@ -75,7 +74,6 @@ Analogy: post-filtering is calling the 5 fastest runners in a school and then di
   <rect x="215" y="105" width="160" height="56" rx="8" fill="#FEF3C7" stroke="#D97706"/>
   <text x="295" y="128" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700" fill="#92400E">Validate on Index</text>
   <text x="295" y="146" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#78350F">Skip or raise ValueError</text>
-
   <rect x="415" y="52" width="240" height="82" rx="8" fill="#ECFDF5" stroke="#059669"/>
   <text x="535" y="78" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#065F46">Zero-Crash Guarantee</text>
   <text x="535" y="99" text-anchor="middle" font-family="sans-serif" font-size="11.5" fill="#047857">Downstream pipelines (Session 23)</text>
