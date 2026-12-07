@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modern Information Retrieval — Course Reader &amp; Search Lab</title>
+  <meta name="description" content="25-session Information Retrieval curriculum with visual-first concepts, Mermaid diagrams, workshops, and a live BM25/OpenSearch query lab.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --ink: #0F172A;
+      --ink-secondary: #475569;
+      --ink-muted: #64748B;
+      --border: #E2E8F0;
+      --accent: #0284C7;
+      --accent-hover: #0369A1;
+      --accent-soft: #E0F2FE;
+      --emerald: #059669;
+      --emerald-soft: #ECFDF5;
+      --amber: #D97706;
+      --amber-soft: #FEF3C7;
+      --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Strict 3-Zone Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .topnav button,
+    .topnav a {
+      background: none;
+      border: none;
+      padding: 6px 2px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-bottom: 2px solid transparent;
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+
+    .topnav button:hover,
+    .topnav a:hover {
+      color: var(--ink);
+    }
+
+    .topnav button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .primary-cta {
+      background: var(--accent);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 150ms ease;
+    }
+
+    .primary-cta:hover { background: var(--accent-hover); }
+
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Main Workspace Shell */
+    .workspace {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      min-height: calc(100vh - 60px);
+    }
+
+    /* Left Syllabus Rail */
+    .rail {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px 32px;
+      position: sticky;
+      top: 60px;
+      height: calc(100vh - 60px);
+      overflow-y: auto;
+    }
+
+    .rail-filter {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-canvas);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      color: var(--ink);
+      margin-bottom: 16px;
+    }
+
+    .part-group {
+      margin-bottom: 18px;
+    }
+
+    .part-heading {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 4px 10px 6px;
+      letter-spacing: 0.01em;
+    }
+
+    .session-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 2px;
+      cursor: pointer;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-family: var(--font-sans);
+      color: var(--ink-secondary);
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .session-btn:hover {
+      background: var(--bg-subtle);
+      color: var(--ink);
+    }
+
+    .session-btn.active {
+      background: var(--accent-soft);
+      border-color: #BAE6FD;
+      color: var(--accent-hover);
+      font-weight: 600;
+    }
+
+    .session-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    .session-btn.active .session-num {
+      color: var(--accent-hover);
+    }
+
+    .session-title {
+      font-size: 13.5px;
+      line-height: 1.35;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Main Lesson Stage */
+    .stage {
+      padding: 28px 40px 64px;
+      min-width: 0;
+    }
+
+    .stage-toolbar {
+      max-width: 78ch;
+      margin: 0 auto 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .stage-meta {
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .segmented button.active {
+      background: var(--bg-surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .segmented button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .lesson-article {
+      max-width: 74ch;
+      margin: 0 auto;
+    }
+
+    .lesson-article h1 {
+      font-size: clamp(1.75rem, 2.8vw, 2.25rem);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+      text-wrap: balance;
+      margin: 0 0 12px;
+      color: var(--ink);
+    }
+
+    .lesson-article h2 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      margin: 36px 0 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    .lesson-article h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin: 26px 0 10px;
+      color: var(--ink);
+    }
+
+    .lesson-article p { margin: 0 0 14px; }
+
+    .lesson-article ul, .lesson-article ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    .lesson-article li { margin-bottom: 6px; }
+
+    .lesson-article blockquote {
+      margin: 0 0 22px;
+      padding: 14px 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--ink-secondary);
+      font-size: 15.5px;
+    }
+
+    .lesson-article blockquote p:last-child { margin-bottom: 0; }
+
+    .lesson-article code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      background: var(--bg-subtle);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--ink);
+    }
+
+    .code-wrap {
+      position: relative;
+      margin: 14px 0 20px;
+    }
+
+    .lesson-article pre {
+      margin: 0;
+      padding: 16px 18px;
+      background: #0F172A;
+      color: #E2E8F0;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+
+    .lesson-article pre code {
+      background: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #E2E8F0;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.22); }
+
+    .lesson-article img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 14px auto 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .lesson-article svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 14px auto 18px;
+    }
+
+    .mermaid-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin: 14px 0 20px;
+      overflow-x: auto;
+      display: flex;
+      justify-content: center;
+    }
+
+    .lesson-article table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 22px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lesson-article th {
+      text-align: left;
+      background: var(--bg-subtle);
+      padding: 10px 14px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .lesson-article td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .lesson-article tr:last-child td { border-bottom: none; }
+
+    .lesson-article details {
+      margin: 8px 0 16px;
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .lesson-article summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--accent-hover);
+    }
+
+    .lesson-article details[open] summary {
+      margin-bottom: 8px;
+    }
+
+    .lesson-footer-nav {
+      max-width: 74ch;
+      margin: 40px auto 0;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .nav-pager-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .nav-pager-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    .nav-pager-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Search Lab View */
+    .lab-container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+    }
+
+    .lab-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 18px;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .lab-header h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .lab-header p {
+      margin: 0;
+      color: var(--ink-secondary);
+      max-width: 62ch;
+    }
+
+    .lab-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .lab-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .lab-panel h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .lab-panel p.sub {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+
+    .field-row {
+      margin-bottom: 14px;
+    }
+
+    .field-row label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: var(--ink);
+    }
+
+    .field-row input,
+    .field-row select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      color: var(--ink);
+      background: var(--bg-canvas);
+    }
+
+    .two-col-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .btn-secondary {
+      background: var(--bg-subtle);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover { background: #E2E8F0; }
+
+    .status-line {
+      margin-top: 10px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-secondary);
+    }
+
+    .status-line.ok { color: var(--emerald); }
+    .status-line.warn { color: var(--amber); }
+
+    .token-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .token-item {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .hit-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .hit-row {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: var(--bg-canvas);
+    }
+
+    .hit-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+
+    .hit-title {
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .hit-score {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      color: var(--accent-hover);
+      white-space: nowrap;
+    }
+
+    .hit-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hit-desc {
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      margin: 0;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+      .rail {
+        position: static;
+        height: auto;
+        max-height: 300px;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .stage { padding: 20px 18px 48px; }
+      .lab-grid { grid-template-columns: 1fr; }
+      .topnav { gap: 14px; }
+      .primary-cta { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="#session-01/readme" class="brand">Modern IR</a>
+    <nav class="topnav" aria-label="Primary navigation">
+      <button type="button" id="nav-reader" class="active">Course Reader</button>
+      <button type="button" id="nav-lab">Search Lab</button>
+      <a href="/Intro.html">Intro Deck</a>
+      <a href="/mock_shop/">Mock Shop</a>
+    </nav>
+    <button type="button" id="cta-s14" class="primary-cta">Jump to Session 14</button>
+  </header>
+
+  <main id="view-reader" class="workspace">
+    <aside class="rail" aria-label="25 Course Sessions">
+      <input type="search" id="session-filter" class="rail-filter" placeholder="Filter 25 sessions by topic..." aria-label="Filter sessions">
+      <div id="session-list"></div>
+    </aside>
+
+    <section class="stage">
+      <div class="stage-toolbar">
+        <div class="stage-meta" id="stage-meta">Loading curriculum...</div>
+        <div class="segmented" role="tablist" aria-label="Session view">
+          <button type="button" id="tab-readme" role="tab" aria-selected="true" class="active">Concept Lesson</button>
+          <button type="button" id="tab-workshop" role="tab" aria-selected="false">Hands-On Workshop</button>
+        </div>
+      </div>
+
+      <article id="lesson-article" class="lesson-article">
+        <p>Loading session content...</p>
+      </article>
+
+      <nav class="lesson-footer-nav" aria-label="Session pagination">
+        <button type="button" id="prev-session" class="nav-pager-btn">← Previous Session</button>
+        <button type="button" id="next-session" class="nav-pager-btn">Next Session →</button>
+      </nav>
+    </section>
+  </main>
+
+  <main id="view-lab" class="lab-container hidden">
+    <div class="lab-header">
+      <div>
+        <h1>OpenSearch &amp; BM25 Search Lab</h1>
+        <p>Experiment live against the course's OpenSearch-compatible engine: seed the 128-product Mock Shop catalog, inspect analyzer token streams, and run BM25 + keyword + numeric range queries.</p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="button" id="seed-btn" class="primary-cta">Seed 128 Products</button>
+        <span id="index-status" class="status-line">Index: checking...</span>
+      </div>
+    </div>
+
+    <div class="lab-grid">
+      <div class="lab-panel">
+        <h2>1. Analyzer Inspector (_analyze)</h2>
+        <p class="sub">See how Session 21's standard vs. keyword analyzers tokenize raw product text before indexing.</p>
+        <div class="field-row">
+          <label for="analyze-text">Input text</label>
+          <input id="analyze-text" type="text" value="Wireless HEADPHONES &amp; Wi-Fi!">
+        </div>
+        <div class="field-row">
+          <label for="analyze-mode">Analyzer</label>
+          <select id="analyze-mode">
+            <option value="standard">standard (lowercase + punctuation split)</option>
+            <option value="keyword">keyword (exact unanalyzed string)</option>
+          </select>
+        </div>
+        <button type="button" id="analyze-btn" class="btn-secondary">Analyze Tokens</button>
+        <div id="analyze-tokens" class="token-row"></div>
+      </div>
+
+      <div class="lab-panel">
+        <h2>2. Live BM25 + Filter Query (_search)</h2>
+        <p class="sub">Combine full-text BM25 matching across product names &amp; descriptions with exact keyword and price-range filters.</p>
+        <div class="field-row">
+          <label for="search-query">Search query</label>
+          <input id="search-query" type="text" value="durable lamp" placeholder="e.g. kettle, tent, mug, durable...">
+        </div>
+        <div class="two-col-inputs">
+          <div class="field-row">
+            <label for="search-cat">Category (keyword term)</label>
+            <select id="search-cat">
+              <option value="">All categories</option>
+              <option value="electronics">electronics</option>
+              <option value="books">books</option>
+              <option value="kitchen">kitchen</option>
+              <option value="sports">sports</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="search-price">Max price ($)</label>
+            <input id="search-price" type="number" min="1" max="1000" value="300">
+          </div>
+        </div>
+        <button type="button" id="search-btn" class="primary-cta">Run Search</button>
+        <div id="search-summary" class="status-line"></div>
+        <div id="search-hits" class="hit-list"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/vendor/marked.min.js"></script>
+  <script src="/vendor/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "base",
+      themeVariables: {
+        primaryColor: "#E0F2FE",
+        primaryTextColor: "#0F172A",
+        primaryBorderColor: "#0284C7",
+        lineColor: "#475569",
+        secondaryColor: "#ECFDF5",
+        tertiaryColor: "#F8FAFC",
+        fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
+      }
+    });
+
+    const state = {
+      sessions: [],
+      activeId: "14",
+      kind: "readme",
+      filter: "",
+      view: "reader"
+    };
+
+    const el = {
+      navReader: document.getElementById("nav-reader"),
+      navLab: document.getElementById("nav-lab"),
+      ctaS14: document.getElementById("cta-s14"),
+      viewReader: document.getElementById("view-reader"),
+      viewLab: document.getElementById("view-lab"),
+      filterInput: document.getElementById("session-filter"),
+      sessionList: document.getElementById("session-list"),
+      stageMeta: document.getElementById("stage-meta"),
+      tabReadme: document.getElementById("tab-readme"),
+      tabWorkshop: document.getElementById("tab-workshop"),
+      article: document.getElementById("lesson-article"),
+      prevBtn: document.getElementById("prev-session"),
+      nextBtn: document.getElementById("next-session"),
+      seedBtn: document.getElementById("seed-btn"),
+      indexStatus: document.getElementById("index-status"),
+      analyzeText: document.getElementById("analyze-text"),
+      analyzeMode: document.getElementById("analyze-mode"),
+      analyzeBtn: document.getElementById("analyze-btn"),
+      analyzeTokens: document.getElementById("analyze-tokens"),
+      searchQuery: document.getElementById("search-query"),
+      searchCat: document.getElementById("search-cat"),
+      searchPrice: document.getElementById("search-price"),
+      searchBtn: document.getElementById("search-btn"),
+      searchSummary: document.getElementById("search-summary"),
+      searchHits: document.getElementById("search-hits")
+    };
+
+    function setView(viewName) {
+      state.view = viewName;
+      el.viewReader.classList.toggle("hidden", viewName !== "reader");
+      el.viewLab.classList.toggle("hidden", viewName !== "lab");
+      el.navReader.classList.toggle("active", viewName === "reader");
+      el.navLab.classList.toggle("active", viewName === "lab");
+      if (viewName === "lab") refreshLabStatus();
+    }
+
+    function renderRail() {
+      const q = state.filter.trim().toLowerCase();
+      const filtered = state.sessions.filter((s) =>
+        !q ||
+        s.id.includes(q) ||
+        s.title.toLowerCase().includes(q) ||
+        s.part.toLowerCase().includes(q)
+      );
+
+      const groups = new Map();
+      for (const s of filtered) {
+        if (!groups.has(s.part)) groups.set(s.part, []);
+        groups.get(s.part).push(s);
+      }
+
+      el.sessionList.innerHTML = "";
+      if (groups.size === 0) {
+        const empty = document.createElement("p");
+        empty.style.cssText = "padding: 8px 10px; font-size: 13px; color: var(--ink-muted);";
+        empty.textContent = "No sessions match that filter.";
+        el.sessionList.appendChild(empty);
+        return;
+      }
+
+      for (const [partName, items] of groups.entries()) {
+        const grp = document.createElement("div");
+        grp.className = "part-group";
+        const heading = document.createElement("div");
+        heading.className = "part-heading";
+        heading.textContent = partName;
+        grp.appendChild(heading);
+
+        for (const s of items) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "session-btn" + (s.id === state.activeId ? " active" : "");
+          btn.innerHTML = `<span class="session-num">${s.id}</span><span class="session-title"></span>`;
+          btn.querySelector(".session-title").textContent = s.title;
+          btn.addEventListener("click", () => {
+            state.kind = "readme";
+            loadSession(s.id, "readme");
+          });
+          grp.appendChild(btn);
+        }
+        el.sessionList.appendChild(grp);
+      }
+    }
+
+    async function loadSession(id, kind = "readme") {
+      state.activeId = String(id).padStart(2, "0");
+      state.kind = kind;
+      setView("reader");
+      renderRail();
+      window.history.replaceState(null, "", `#session-${state.activeId}/${state.kind}`);
+
+      const sess = state.sessions.find((s) => s.id === state.activeId);
+      el.tabReadme.classList.toggle("active", state.kind === "readme");
+      el.tabWorkshop.classList.toggle("active", state.kind === "workshop");
+      el.tabReadme.setAttribute("aria-selected", String(state.kind === "readme"));
+      el.tabWorkshop.setAttribute("aria-selected", String(state.kind === "workshop"));
+      el.tabWorkshop.disabled = sess ? !sess.hasWorkshop : false;
+
+      if (sess) {
+        el.stageMeta.textContent = `Session ${sess.id} · ${sess.part} · 45 min`;
+      }
+
+      const idx = state.sessions.findIndex((s) => s.id === state.activeId);
+      el.prevBtn.disabled = idx <= 0;
+      el.nextBtn.disabled = idx < 0 || idx >= state.sessions.length - 1;
+
+      el.article.innerHTML = "<p>Loading lesson...</p>";
+      try {
+        const res = await fetch(`/api/sessions/${state.activeId}/doc?kind=${state.kind}`);
+        if (!res.ok) throw new Error("Document not available");
+        const data = await res.json();
+
+        const rawHtml = marked.parse(data.markdown, { gfm: true, breaks: false });
+        el.article.innerHTML = rawHtml;
+
+        // Fix relative asset links (PNGs in Sessions 01-13, workshop links)
+        el.article.querySelectorAll("img").forEach((img) => {
+          const src = img.getAttribute("src") || "";
+          if (src && !src.startsWith("http") && !src.startsWith("/")) {
+            const base = state.kind === "workshop" ? `/${data.folder}/workshop/` : `/${data.folder}/`;
+            img.setAttribute("src", base + src);
+          }
+        });
+
+        // Wire internal links to workshop/readme cleanly
+        el.article.querySelectorAll("a").forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          if (href.endsWith("WORKSHOP.md")) {
+            a.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              loadSession(state.activeId, "workshop");
+            });
+          } else if (href.endsWith("README.md") && !href.startsWith("http")) {
+            a.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              loadSession(state.activeId, "readme");
+            });
+          }
+        });
+
+        // Render Mermaid code blocks
+        const mermaidBlocks = el.article.querySelectorAll("pre > code.language-mermaid");
+        for (let i = 0; i < mermaidBlocks.length; i += 1) {
+          const codeEl = mermaidBlocks[i];
+          const pre = codeEl.parentElement;
+          const def = codeEl.textContent || "";
+          const wrap = document.createElement("div");
+          wrap.className = "mermaid-card";
+          try {
+            const { svg } = await mermaid.render(`mmd-${state.activeId}-${state.kind}-${i}`, def);
+            wrap.innerHTML = svg;
+            pre.replaceWith(wrap);
+          } catch {
+            // Keep raw code block cleanly if Mermaid parse fails
+          }
+        }
+
+        // Add Copy buttons to remaining code blocks
+        el.article.querySelectorAll("pre").forEach((pre) => {
+          const wrap = document.createElement("div");
+          wrap.className = "code-wrap";
+          pre.parentNode.insertBefore(wrap, pre);
+          wrap.appendChild(pre);
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "copy-btn";
+          copyBtn.textContent = "Copy";
+          copyBtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(pre.textContent || "");
+              copyBtn.textContent = "Copied";
+              setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+            } catch {
+              copyBtn.textContent = "Copy";
+            }
+          });
+          wrap.appendChild(copyBtn);
+        });
+
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (err) {
+        el.article.innerHTML = `<p>Could not load this session document (${err.message}).</p>`;
+      }
+    }
+
+    // Search Lab Handlers
+    async function refreshLabStatus() {
+      try {
+        const res = await fetch("/products/_count", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: { match_all: {} } })
+        });
+        if (res.status === 404) {
+          el.indexStatus.textContent = "Index empty — click Seed 128 Products";
+          el.indexStatus.className = "status-line warn";
+          return 0;
+        }
+        const data = await res.json();
+        el.indexStatus.textContent = `Indexed: ${data.count} products ready`;
+        el.indexStatus.className = "status-line ok";
+        return data.count;
+      } catch {
+        el.indexStatus.textContent = "Index status unavailable";
+        el.indexStatus.className = "status-line warn";
+        return 0;
+      }
+    }
+
+    async function seedProductsIndex() {
+      el.seedBtn.disabled = true;
+      el.indexStatus.textContent = "Seeding 128 products...";
+      try {
+        await fetch("/products", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mappings: {
+              properties: {
+                name: { type: "text" },
+                description: { type: "text" },
+                category: { type: "keyword" },
+                price: { type: "float" }
+              }
+            }
+          })
+        });
+        const resp = await fetch("/datasets/fallback_products.json");
+        const products = await resp.json();
+        const lines = [];
+        for (const p of products) {
+          lines.push(JSON.stringify({ index: { _index: "products", _id: p.id } }));
+          lines.push(JSON.stringify({
+            name: p.name,
+            description: p.description,
+            category: p.category,
+            price: p.price
+          }));
+        }
+        await fetch("/_bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-ndjson" },
+          body: lines.join("\n") + "\n"
+        });
+        await refreshLabStatus();
+        await runLabSearch();
+      } finally {
+        el.seedBtn.disabled = false;
+      }
+    }
+
+    async function runAnalyze() {
+      const res = await fetch("/products/_analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          analyzer: el.analyzeMode.value,
+          text: el.analyzeText.value
+        })
+      });
+      const data = await res.json();
+      el.analyzeTokens.innerHTML = "";
+      (data.tokens || []).forEach((tok) => {
+        const span = document.createElement("span");
+        span.className = "token-item";
+        span.textContent = tok;
+        el.analyzeTokens.appendChild(span);
+      });
+    }
+
+    async function runLabSearch() {
+      const q = el.searchQuery.value.trim();
+      const cat = el.searchCat.value;
+      const maxPrice = Number(el.searchPrice.value);
+
+      const filters = [];
+      if (cat) filters.push({ term: { category: cat } });
+      if (!Number.isNaN(maxPrice) && maxPrice > 0) {
+        filters.push({ range: { price: { lte: maxPrice } } });
+      }
+
+      const body = {
+        size: 8,
+        query: q
+          ? {
+              bool: {
+                should: [
+                  { match: { name: q } },
+                  { match: { description: q } }
+                ],
+                filter: filters
+              }
+            }
+          : {
+              bool: {
+                must: [{ match_all: {} }],
+                filter: filters
+              }
+            }
+      };
+
+      const res = await fetch("/products/_search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      if (res.status === 404) {
+        el.searchSummary.textContent = "Index 'products' not seeded yet — click Seed 128 Products first.";
+        el.searchSummary.className = "status-line warn";
+        el.searchHits.innerHTML = "";
+        return;
+      }
+
+      const data = await res.json();
+      const hits = data.hits?.hits || [];
+      el.searchSummary.textContent = `${data.hits?.total?.value ?? 0} matching products · ${data.took ?? 1} ms`;
+      el.searchSummary.className = "status-line ok";
+
+      el.searchHits.innerHTML = "";
+      if (hits.length === 0) {
+        el.searchHits.innerHTML = "<p style='font-size:13.5px; color:var(--ink-muted);'>No products matched those filters.</p>";
+        return;
+      }
+      hits.forEach((h, idx) => {
+        const s = h._source || {};
+        const card = document.createElement("div");
+        card.className = "hit-row";
+        card.innerHTML = `
+          <div class="hit-top">
+            <span class="hit-title">${idx + 1}. ${s.name || h._id}</span>
+            <span class="hit-score">BM25 ${Number(h._score || 0).toFixed(4)}</span>
+          </div>
+          <div class="hit-meta">${h._id} · ${s.category || "unknown"} · $${Number(s.price || 0).toFixed(2)}</div>
+          <p class="hit-desc">${s.description || ""}</p>
+        `;
+        el.searchHits.appendChild(card);
+      });
+    }
+
+    // Bind events
+    el.navReader.addEventListener("click", () => setView("reader"));
+    el.navLab.addEventListener("click", () => setView("lab"));
+    el.ctaS14.addEventListener("click", () => loadSession("14", "readme"));
+    el.filterInput.addEventListener("input", (e) => {
+      state.filter = e.target.value;
+      renderRail();
+    });
+    el.tabReadme.addEventListener("click", () => loadSession(state.activeId, "readme"));
+    el.tabWorkshop.addEventListener("click", () => loadSession(state.activeId, "workshop"));
+    el.prevBtn.addEventListener("click", () => {
+      const idx = state.sessions.findIndex((s) => s.id === state.activeId);
+      if (idx > 0) loadSession(state.sessions[idx - 1].id, "readme");
+    });
+    el.nextBtn.addEventListener("click", () => {
+      const idx = state.sessions.findIndex((s) => s.id === state.activeId);
+      if (idx >= 0 && idx < state.sessions.length - 1) {
+        loadSession(state.sessions[idx + 1].id, "readme");
+      }
+    });
+
+    el.seedBtn.addEventListener("click", seedProductsIndex);
+    el.analyzeBtn.addEventListener("click", runAnalyze);
+    el.searchBtn.addEventListener("click", runLabSearch);
+    el.searchQuery.addEventListener("keydown", (e) => { if (e.key === "Enter") runLabSearch(); });
+
+    async function init() {
+      const res = await fetch("/api/sessions");
+      const data = await res.json();
+      state.sessions = data.sessions || [];
+      const m = /^#session-(\d{2})\/(readme|workshop)$/.exec(window.location.hash);
+      const startId = m ? m[1] : "14";
+      const startKind = m ? m[2] : "readme";
+      await loadSession(startId, startKind);
+      await runAnalyze();
+    }
+
+    init();
+  </script>
+</body>
+</html>
